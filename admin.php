@@ -41,6 +41,25 @@ if (isset($_POST['submit_osm'])) {
     $tile       = isset($tile_options_gallery[$_POST['osm_map_tile']]) ? $_POST['osm_map_tile']        : 'carto_voyager';
     $tile_geotag= isset($tile_options_gallery[$_POST['osm_map_tile_geotag']]) ? $_POST['osm_map_tile_geotag'] : 'carto_voyager';
 
+    // Marges extérieures de la carte (px) ; vide = automatique (valeur du thème / du plugin)
+    foreach (array('top', 'right', 'bottom', 'left') as $side) {
+        $raw = isset($_POST['osm_map_margin_' . $side]) ? trim($_POST['osm_map_margin_' . $side]) : '';
+        conf_update_param('osm_map_margin_' . $side, $raw === '' ? '' : (string)max(0, min(300, (int)$raw)));
+    }
+    // Épaisseur des bandes du cadre (px) ; vide = valeur par défaut (haut/bas 1, côtés 14)
+    foreach (array('top', 'right', 'bottom', 'left') as $side) {
+        $raw = isset($_POST['osm_map_border_' . $side]) ? trim($_POST['osm_map_border_' . $side]) : '';
+        conf_update_param('osm_map_border_' . $side, $raw === '' ? '' : (string)max(0, min(100, (int)$raw)));
+    }
+    // Aspect du cadre : plat (défaut) ou effet de relief
+    $bs = isset($_POST['osm_map_border_style']) ? $_POST['osm_map_border_style'] : '';
+    conf_update_param('osm_map_border_style', in_array($bs, array('outset', 'inset'), true) ? $bs : '');
+    // Ombre portée de la carte
+    $sh = isset($_POST['osm_map_shadow']) ? $_POST['osm_map_shadow'] : '';
+    conf_update_param('osm_map_shadow', in_array($sh, array('none', 'soft', 'medium', 'strong'), true) ? $sh : '');
+    // Couleur du cadre (bandes latérales + filets) ; vide = couleur par défaut
+    $bc = isset($_POST['osm_map_border_color']) ? trim($_POST['osm_map_border_color']) : '';
+    conf_update_param('osm_map_border_color', preg_match('/^#[0-9a-fA-F]{6}$/', $bc) ? strtolower($bc) : '');
     conf_update_param('osm_map_public',     $public);
     conf_update_param('osm_map_height',     $height);
     conf_update_param('osm_map_max_photos', $max_photos);
@@ -64,12 +83,27 @@ if (isset($_POST['submit_osm'])) {
     conf_update_param('osm_map_hide_if_osm', !empty($_POST['osm_map_hide_if_osm']) ? '1' : '0');
     conf_update_param('osm_map_carto_api_key', trim($_POST['osm_map_carto_api_key'] ?? ''));
 
+    // conf_update_param() n'actualise pas $conf en mémoire : on relit la base pour que le formulaire
+    // réaffiche les valeurs qui viennent d'être enregistrées (sinon un 2e « Enregistrer » rétablirait les anciennes)
+    if (function_exists('load_conf_from_db')) { load_conf_from_db(); }
+
     $infos[] = 'Options enregistrées.';
 }
 
 // ── Lecture config ────────────────────────────────────────────────────────
 $osm_public      = (isset($conf['osm_map_public'])      && $conf['osm_map_public'] == '1');
 $osm_height      = isset($conf['osm_map_height'])      ? (int)$conf['osm_map_height']      : 500;
+$osm_margins = array();
+foreach (array('top', 'right', 'bottom', 'left') as $side) {
+    $osm_margins[$side] = (isset($conf['osm_map_margin_' . $side]) && $conf['osm_map_margin_' . $side] !== '') ? (int)$conf['osm_map_margin_' . $side] : '';
+}
+$osm_borders = array();
+foreach (array('top', 'right', 'bottom', 'left') as $side) {
+    $osm_borders[$side] = (isset($conf['osm_map_border_' . $side]) && $conf['osm_map_border_' . $side] !== '') ? (int)$conf['osm_map_border_' . $side] : '';
+}
+$osm_border_style = (isset($conf['osm_map_border_style']) && in_array($conf['osm_map_border_style'], array('outset', 'inset'), true)) ? $conf['osm_map_border_style'] : '';
+$osm_shadow = (isset($conf['osm_map_shadow']) && in_array($conf['osm_map_shadow'], array('none', 'soft', 'medium', 'strong'), true)) ? $conf['osm_map_shadow'] : '';
+$osm_border_color = (isset($conf['osm_map_border_color']) && preg_match('/^#[0-9a-fA-F]{6}$/', $conf['osm_map_border_color'])) ? $conf['osm_map_border_color'] : '';
 $osm_max_photos  = isset($conf['osm_map_max_photos'])  ? (int)$conf['osm_map_max_photos']  : 5000;
 $osm_plus_height = isset($conf['osm_map_plus_height']) ? (int)$conf['osm_map_plus_height'] : 600;
 $osm_zoom        = isset($conf['osm_map_zoom'])        ? (int)$conf['osm_map_zoom']        : 5;
@@ -174,7 +208,75 @@ ob_start();
       <p class="description">En pixels. Min : 200px, Max : 1200px.</p>
     </div>
     <div class="osm-admin-field">
-      <input type="number" name="osm_map_height" value="<?= $osm_height ?>" min="200" max="1200" step="50"> px
+      <input type="number" name="osm_map_height" value="<?= $osm_height ?>" min="200" max="1200" step="1"> px
+    </div>
+  </div>
+
+  <!-- Marges + couleur du cadre -->
+  <div class="osm-admin-row">
+    <div class="osm-admin-label">
+      <strong>Marges extérieures de la carte</strong>
+      <p class="description">Espace vide en pixels AUTOUR de la carte de la galerie (haut, droite, bas, gauche), entre le cadre et le reste de la page. Laisser vide = automatique. Min : 0, Max : 300.</p>
+    </div>
+    <div class="osm-admin-field">
+      <?php foreach (array('top' => 'Haut', 'right' => 'Droite', 'bottom' => 'Bas', 'left' => 'Gauche') as $side => $lab): ?>
+        <label style="margin-right:10px;"><?= $lab ?> <input type="number" name="osm_map_margin_<?= $side ?>" value="<?= $osm_margins[$side] ?>" placeholder="auto" min="0" max="300" step="1" style="width:70px;"> px</label>
+      <?php endforeach; ?>
+    </div>
+  </div>
+  <div class="osm-admin-row">
+    <div class="osm-admin-label">
+      <strong>Épaisseur du cadre de la carte</strong>
+      <p class="description">Largeur en pixels des bandes grises qui entourent la carte (haut, droite, bas, gauche). Laisser vide = valeur d'origine (haut/bas : 1, côtés : 14). Min : 0, Max : 100.</p>
+    </div>
+    <div class="osm-admin-field">
+      <?php foreach (array('top' => 'Haut', 'right' => 'Droite', 'bottom' => 'Bas', 'left' => 'Gauche') as $side => $lab): ?>
+        <label style="margin-right:10px;"><?= $lab ?> <input type="number" name="osm_map_border_<?= $side ?>" value="<?= $osm_borders[$side] ?>" placeholder="auto" min="0" max="100" step="1" style="width:70px;"> px</label>
+      <?php endforeach; ?>
+    </div>
+  </div>
+  <div class="osm-admin-row">
+    <div class="osm-admin-label">
+      <strong>Aspect du cadre de la carte</strong>
+      <p class="description">Effet de relief appliqué aux bandes du cadre (le relief est mieux visible avec une épaisseur de 6 px ou plus).</p>
+    </div>
+    <div class="osm-admin-field">
+      <select name="osm_map_border_style">
+        <?php foreach (array('' => 'Plat', 'outset' => 'En relief (bombé)', 'inset' => 'En creux') as $v => $lab): ?>
+          <option value="<?= $v ?>"<?= $osm_border_style === $v ? ' selected' : '' ?>><?= $lab ?></option>
+        <?php endforeach; ?>
+      </select>
+    </div>
+  </div>
+  <div class="osm-admin-row">
+    <div class="osm-admin-label">
+      <strong>Ombre de la carte</strong>
+      <p class="description">Ombre portée sous la carte, indépendante de l'aspect du cadre. « Automatique » : ombre légère (plat) ou moyenne (relief / creux).</p>
+    </div>
+    <div class="osm-admin-field">
+      <select name="osm_map_shadow">
+        <?php foreach (array('' => 'Automatique', 'none' => 'Aucune', 'soft' => 'Légère', 'medium' => 'Moyenne', 'strong' => 'Forte (très marquée)') as $v => $lab): ?>
+          <option value="<?= $v ?>"<?= $osm_shadow === $v ? ' selected' : '' ?>><?= $lab ?></option>
+        <?php endforeach; ?>
+      </select>
+    </div>
+  </div>
+  <div class="osm-admin-row">
+    <div class="osm-admin-label">
+      <strong>Couleur du cadre de la carte</strong>
+      <p class="description">Couleur des bandes grises autour de la carte (côtés, haut et bas). Cochez « Par défaut » pour garder la couleur d'origine (#dddddd).</p>
+    </div>
+    <div class="osm-admin-field">
+      <input type="color" id="osm_map_border_color_picker" value="<?= $osm_border_color !== '' ? htmlspecialchars($osm_border_color) : '#dddddd' ?>">
+      <input type="hidden" name="osm_map_border_color" id="osm_map_border_color" value="<?= htmlspecialchars($osm_border_color) ?>">
+      <label style="margin-left:10px;"><input type="checkbox" id="osm_map_border_default" <?= $osm_border_color === '' ? 'checked' : '' ?>> Par défaut</label>
+      <script>
+      (function(){
+        var p=document.getElementById('osm_map_border_color_picker'), h=document.getElementById('osm_map_border_color'), c=document.getElementById('osm_map_border_default');
+        p.addEventListener('input',function(){ c.checked=false; h.value=p.value; });
+        c.addEventListener('change',function(){ h.value = c.checked ? '' : p.value; });
+      })();
+      </script>
     </div>
   </div>
 
@@ -185,7 +287,7 @@ ob_start();
       <p class="description">Hauteur en pixels de la carte sur la page OSM Map Plus. Min : 300, Max : 2000.</p>
     </div>
     <div class="osm-admin-field">
-      <input type="number" name="osm_map_plus_height" value="<?= $osm_plus_height ?>" min="300" max="2000" step="50"> px
+      <input type="number" name="osm_map_plus_height" value="<?= $osm_plus_height ?>" min="300" max="2000" step="1"> px
     </div>
   </div>
 
@@ -223,7 +325,7 @@ ob_start();
   <div class="osm-admin-row">
     <div class="osm-admin-label">
       <strong>Affichage de la carte de la galerie</strong>
-      <p class="description">Place la grande carte en haut ou en bas des pages d'albums, ou la masque. Chaque album peut avoir son propre choix (page « Propriétés » de l'album), qui prend la main sur ce réglage. <?php if ($osm_native_active): ?><br><strong>piwigo-openstreetmap est actif :</strong> il affiche sa carte en haut, « En haut » est donc traité comme « En bas ». La petite carte des pages photo reste aussi en bas de page.<?php endif ?></p>
+      <p class="description">Place la grande carte en haut ou en bas des pages d'albums, ou la masque. Chaque album peut avoir son propre choix (onglet « Affichage par album » ou page « Propriétés » de l'album), qui prend la main sur ce réglage. <?php if ($osm_native_active): ?><br><strong>piwigo-openstreetmap est actif :</strong> il affiche sa carte en haut, « En haut » est donc traité comme « En bas ». La petite carte des pages photo reste aussi en bas de page.<?php endif ?></p>
     </div>
     <div class="osm-admin-field">
       <select name="osm_map_position">
@@ -312,7 +414,7 @@ ob_start();
       <p class="description">En pixels. Min : 150, Max : 800.</p>
     </div>
     <div class="osm-admin-field">
-      <input type="number" name="osm_map_photo_height" value="<?= $osm_photo_height ?>" min="150" max="800" step="10"> px
+      <input type="number" name="osm_map_photo_height" value="<?= $osm_photo_height ?>" min="150" max="800" step="1"> px
     </div>
   </div>
 
@@ -337,7 +439,7 @@ ob_start();
       <p class="description">En pixels, pour chaque photo du mode unitaire. Min : 150, Max : 800.</p>
     </div>
     <div class="osm-admin-field">
-      <input type="number" name="osm_map_unit_height" value="<?= $osm_unit_height ?>" min="150" max="800" step="10"> px
+      <input type="number" name="osm_map_unit_height" value="<?= $osm_unit_height ?>" min="150" max="800" step="1"> px
     </div>
   </div>
 
@@ -362,7 +464,7 @@ ob_start();
       <p class="description">En pixels. Min : 200, Max : 1000.</p>
     </div>
     <div class="osm-admin-field">
-      <input type="number" name="osm_map_edit_height" value="<?= $osm_edit_height ?>" min="200" max="1000" step="10"> px
+      <input type="number" name="osm_map_edit_height" value="<?= $osm_edit_height ?>" min="200" max="1000" step="1"> px
     </div>
   </div>
 
@@ -370,108 +472,6 @@ ob_start();
 
 <p><input type="hidden" name="submit_osm" value="1"><input class="submit" type="submit" value="💾 Enregistrer"></p>
 </form>
-
-<?php
-// ── État de l'affichage de la carte par album ───────────────────────────
-$osmme_cats = array();   // id => nom complet (« Parent / Enfant »)
-$osmme_q = pwg_query('SELECT id, name, uppercats FROM ' . CATEGORIES_TABLE);
-$osmme_raw = array();
-while ($r = pwg_db_fetch_assoc($osmme_q)) { $osmme_raw[(int)$r['id']] = $r; }
-foreach ($osmme_raw as $id => $r) {
-    $parts = array();
-    foreach (explode(',', $r['uppercats']) as $u) { $u = (int)$u; if (isset($osmme_raw[$u])) $parts[] = $osmme_raw[$u]['name']; }
-    $osmme_cats[$id] = implode(' / ', $parts);
-}
-asort($osmme_cats, SORT_NATURAL | SORT_FLAG_CASE);
-$osmme_over = osmme_album_positions();
-// tri par nom d'album (les albums supprimés à la fin)
-uksort($osmme_over, function ($a, $b) use ($osmme_cats) {
-    $na = isset($osmme_cats[(int)$a]) ? $osmme_cats[(int)$a] : "\xff" . $a;
-    $nb = isset($osmme_cats[(int)$b]) ? $osmme_cats[(int)$b] : "\xff" . $b;
-    return strnatcasecmp($na, $nb);
-});
-$osmme_lbl  = array('top' => 'En haut', 'bottom' => 'En bas', 'none' => 'Pas d\'affichage');
-$osmme_cnt  = array('top' => 0, 'bottom' => 0, 'none' => 0);
-foreach ($osmme_over as $cid => $v) { if (isset($osmme_cnt[$v]) && isset($osmme_cats[(int)$cid])) $osmme_cnt[$v]++; }
-$osmme_nb_over = array_sum($osmme_cnt);
-$osmme_nb_follow = max(0, count($osmme_cats) - count(array_intersect_key($osmme_over, $osmme_cats)));
-$osmme_tok = get_pwg_token();
-$osmme_ep  = get_root_url() . 'plugins/osm_map/osmme-albumpos.php';
-?>
-<div class="osm-admin-section" id="osmme-albstate">
-  <h3>🗂️ Affichage de la carte par album</h3>
-  <div style="padding:14px 16px;">
-    <p style="margin:0 0 10px;">
-      Réglage général : <strong><?= $osmme_lbl[$osm_position] ?></strong><?= ($osm_native_active && $osm_position === 'top') ? ' <em>(traité comme « En bas » : piwigo-openstreetmap est actif)</em>' : '' ?>.
-      <?php if ($osm_position_home !== ''): ?>Page d'accueil : <strong><?= $osmme_lbl[$osm_position_home] ?></strong>. <?php endif ?>
-      <strong><?= $osmme_nb_follow ?></strong> album(s) le suivent.
-      <strong><?= $osmme_nb_over ?></strong> album(s) ont un réglage propre :
-      <?= $osmme_cnt['top'] ?> en haut · <?= $osmme_cnt['bottom'] ?> en bas · <?= $osmme_cnt['none'] ?> sans carte.
-    </p>
-
-    <table class="osmme-albtbl" style="width:100%;border-collapse:collapse;">
-      <thead><tr><th style="text-align:left;padding:6px;border-bottom:1px solid #ddd;">Album</th><th style="text-align:left;padding:6px;border-bottom:1px solid #ddd;width:230px;">Affichage</th></tr></thead>
-      <tbody id="osmme-albrows">
-      <?php foreach ($osmme_over as $cid => $v): if (!in_array($v, array('top','bottom','none'), true)) continue; ?>
-        <tr data-cid="<?= (int)$cid ?>">
-          <td style="padding:6px;border-bottom:1px solid #eee;">
-            <?php if (isset($osmme_cats[(int)$cid])): ?>
-              <a href="<?= get_root_url() ?>admin.php?page=album-<?= (int)$cid ?>-properties"><?= htmlspecialchars($osmme_cats[(int)$cid]) ?></a>
-            <?php else: ?><em>(album supprimé #<?= (int)$cid ?>)</em><?php endif ?>
-          </td>
-          <td style="padding:6px;border-bottom:1px solid #eee;">
-            <select class="osmme-albsel">
-              <option value="">Réglage général</option>
-              <?php foreach ($osmme_lbl as $k => $l): ?><option value="<?= $k ?>" <?= $v === $k ? 'selected' : '' ?>><?= $l ?></option><?php endforeach ?>
-            </select> <span class="osmme-albmsg" style="color:#2e7d32;"></span>
-          </td>
-        </tr>
-      <?php endforeach ?>
-      </tbody>
-    </table>
-    <?php if (!$osmme_nb_over): ?><p style="color:#666;margin:8px 0 0;"><em>Aucun album n'a de réglage propre : tous suivent le réglage général.</em></p><?php endif ?>
-
-    <p style="margin:14px 0 0;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-      <select id="osmme-albadd">
-        <option value="">+ Ajouter un album…</option>
-        <?php foreach ($osmme_cats as $cid => $nm): if (isset($osmme_over[$cid])) continue; ?>
-          <option value="<?= (int)$cid ?>"><?= htmlspecialchars($nm) ?></option>
-        <?php endforeach ?>
-      </select>
-      <select id="osmme-albaddpos">
-        <?php foreach ($osmme_lbl as $k => $l): ?><option value="<?= $k ?>" <?= $k === 'none' ? 'selected' : '' ?>><?= $l ?></option><?php endforeach ?>
-      </select>
-      <button type="button" id="osmme-albaddbtn" class="submit">Ajouter</button>
-    </p>
-    <p style="color:#777;font-size:0.85em;margin:8px 0 0;">Chaque changement est enregistré immédiatement. Ce réglage peut aussi être modifié dans la page « Propriétés » de chaque album. Un réglage s'applique à l'album lui-même, pas à ses sous-albums.</p>
-  </div>
-</div>
-<script>
-(function () {
-  var EP = <?= osmme_js($osmme_ep) ?>, TOKEN = <?= osmme_js($osmme_tok) ?>;
-  function save(cid, pos, msg, done) {
-    var fd = new FormData(); fd.append('cat_id', cid); fd.append('pos', pos); fd.append('pwg_token', TOKEN);
-    if (msg) { msg.style.color = '#777'; msg.textContent = '…'; }
-    fetch(EP, {method: 'POST', body: fd, credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (d) {
-      if (d && d.ok) { if (msg) { msg.style.color = '#2e7d32'; msg.textContent = '✓ Enregistré'; } if (done) done(); }
-      else if (msg) { msg.style.color = '#c62828'; msg.textContent = '✗ Erreur'; }
-    }).catch(function () { if (msg) { msg.style.color = '#c62828'; msg.textContent = '✗ Erreur'; } });
-  }
-  document.getElementById('osmme-albrows').addEventListener('change', function (e) {
-    if (!e.target.classList.contains('osmme-albsel')) return;
-    var tr = e.target.closest('tr'), msg = tr.querySelector('.osmme-albmsg');
-    save(tr.getAttribute('data-cid'), e.target.value, msg, function () {
-      // « Réglage général » : l'album n'a plus de réglage propre -> on retire la ligne
-      if (e.target.value === '') { setTimeout(function () { location.reload(); }, 400); }
-    });
-  });
-  document.getElementById('osmme-albaddbtn').addEventListener('click', function () {
-    var cid = document.getElementById('osmme-albadd').value, pos = document.getElementById('osmme-albaddpos').value;
-    if (!cid) return;
-    save(cid, pos, null, function () { location.reload(); });
-  });
-})();
-</script>
 
 </div><!-- /osm-admin-wrap -->
 <?php

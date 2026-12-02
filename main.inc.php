@@ -1,7 +1,7 @@
 <?php
 /*
 Plugin Name: OSM Map Plus
-Version: 1.1.1
+Version: 1.1.30
 Description: Carte OpenStreetMap pour Piwigo : clustering, 7 fonds de carte, vue 3D, vignettes, diaporama, géotaggage par lot et unitaire, lieux favoris, audit GPS/EXIF, affichage haut/bas/masqué par album. Compatible tous thèmes.
 Plugin URI: https://piwigo.org/ext/extension_view.php?eid=1073
 Author: Bobcat-Fr
@@ -35,7 +35,7 @@ Has Settings: true
 defined('PHPWG_ROOT_PATH') or die('Hacking attempt!');
 // --- Définition du plugin ---
 define('OSM_MAP_PATH', PHPWG_PLUGINS_PATH . 'osm_map/');
-define('OSM_MAP_VERSION', '1.1.1');
+define('OSM_MAP_VERSION', '1.1.30');
 // Paramètre anti-cache des fichiers JS/CSS (change à chaque mise à jour des fichiers)
 define('OSM_MAP_ASSET_V', OSM_MAP_VERSION . '.' . (int)@filemtime(__FILE__));
 
@@ -159,6 +159,46 @@ function osmme_inject_assets() {
         '.leaflet-container .leaflet-tile{opacity:1!important;visibility:visible!important;max-width:none!important;max-height:none!important;}.leaflet-tile-pane{opacity:1!important;visibility:visible!important;}' .
         '</style>'
     );
+    // Marges et couleur du cadre de la carte de la galerie (réglages du plugin ; vide = automatique)
+    $osmme_box_css = '';
+    foreach (array('top', 'right', 'bottom', 'left') as $side) {
+        if (isset($conf['osm_map_margin_' . $side]) && $conf['osm_map_margin_' . $side] !== '') {
+            $osmme_box_css .= 'margin-' . $side . ':' . max(0, min(300, (int)$conf['osm_map_margin_' . $side])) . 'px!important;';
+        }
+    }
+    $osmme_bstyle = (isset($conf['osm_map_border_style']) && in_array($conf['osm_map_border_style'], array('outset', 'inset'), true)) ? $conf['osm_map_border_style'] : 'solid';
+    foreach (array('top', 'right', 'bottom', 'left') as $side) {
+        if (isset($conf['osm_map_border_' . $side]) && $conf['osm_map_border_' . $side] !== '') {
+            $bw = max(0, min(100, (int)$conf['osm_map_border_' . $side]));
+            $osmme_box_css .= 'border-' . $side . '-width:' . $bw . 'px!important;border-' . $side . '-style:' . ($bw > 0 ? 'solid' : 'none') . '!important;';
+        }
+    }
+    if (!empty($conf['osm_map_border_color']) && preg_match('/^#[0-9a-fA-F]{6}$/', $conf['osm_map_border_color'])) {
+        $osmme_box_css .= 'border-color:' . $conf['osm_map_border_color'] . '!important;';
+    }
+    if ($osmme_bstyle !== 'solid') {
+        // Biseau : côtés clairs / sombres calculés depuis la couleur du cadre (color-mix ; ignoré par un vieux navigateur → cadre plat)
+        $base = (!empty($conf['osm_map_border_color']) && preg_match('/^#[0-9a-fA-F]{6}$/', $conf['osm_map_border_color'])) ? $conf['osm_map_border_color'] : '#dddddd';
+        $lt = 'color-mix(in srgb,' . $base . ',#fff 65%)';  // haut
+        $ll = 'color-mix(in srgb,' . $base . ',#fff 35%)';  // gauche
+        $dr = 'color-mix(in srgb,' . $base . ',#000 14%)';  // droite
+        $db = 'color-mix(in srgb,' . $base . ',#000 28%)';  // bas
+        $c = ($osmme_bstyle === 'outset') ? array($lt, $dr, $db, $ll) : array($db, $ll, $lt, $dr); // haut, droite, bas, gauche
+        $osmme_box_css .= 'border-top-color:' . $c[0] . '!important;border-right-color:' . $c[1] . '!important;border-bottom-color:' . $c[2] . '!important;border-left-color:' . $c[3] . '!important;'
+                        . 'box-shadow:0 4px 12px rgba(0,0,0,.30)!important;';
+    }
+    $osmme_shadows = array(
+        'none'   => 'none',
+        'soft'   => '0 2px 8px rgba(0,0,0,.15)',
+        'medium' => '0 6px 18px rgba(0,0,0,.30)',
+        'strong' => '0 16px 32px rgba(0,0,0,.45)',
+    );
+    if (!empty($conf['osm_map_shadow']) && isset($osmme_shadows[$conf['osm_map_shadow']])) {
+        $osmme_box_css .= 'box-shadow:' . $osmme_shadows[$conf['osm_map_shadow']] . '!important;'; // après le relief : l'ombre choisie l'emporte
+    }
+    if ($osmme_box_css !== '') {
+        $template->append('head_elements', '<style>#osm-map-container{' . $osmme_box_css . '}</style>');
+    }
     // Clé API CartoDB (basemaps.cartocdn.com), lue par map.js / geotag.js
     $carto_key = osmme_resolve_carto_key();
     $template->append('head_elements',
@@ -172,7 +212,7 @@ function osmme_inject_assets() {
         '<link rel="stylesheet" href="' . $url . 'css/map.css?v=' . OSM_MAP_ASSET_V . '" />' . "\n" .
         // Leaflet n'est plus chargé ici : osmmeLeaflet() réutilise le Leaflet déjà présent (autre plugin) ou charge le sien,
         // pour qu'une seule instance de Leaflet existe sur la page (conflit avec piwigo-openstreetmap)
-        '<script>' . osmme_loader_js() . '</script>'
+        '<script>' . osmme_ready_js() . osmme_loader_js() . '</script>'
     );
 }
 
@@ -246,6 +286,61 @@ function osmme_move_to_top_js() {
         . 'if(h&&!h.contains(w)){h.insertBefore(w,h.firstChild);w.style.marginTop="10px";}})();';
 }
 
+// ── Compatibilité thèmes : certains thèmes (ex. Macadamia, Piwigo 17) n'affichent pas
+// la variable de template « footer_elements » dans leur footer.tpl : la carte, qui y était
+// injectée, n'apparaissait donc jamais. On vérifie le footer.tpl réellement utilisé (thème,
+// puis thème parent, puis default) et, s'il ne la contient pas, on injecte via le script de pied
+// de page de Piwigo (get_combined_scripts), que tous les thèmes affichent.
+function osmme_theme_prints_footer_elements() {
+    static $r = null;
+    if ($r !== null) return $r;
+    global $template;
+    $r = true; // en cas de doute : comportement historique
+    if (!is_object($template) || !isset($template->smarty)) return $r;
+    $dirs = (array)$template->smarty->getTemplateDir();
+    foreach ($dirs as $d) {
+        $f = rtrim($d, '/\\') . '/footer.tpl';
+        if (is_file($f)) {
+            $r = (strpos((string)@file_get_contents($f), 'footer_elements') !== false);
+            break;
+        }
+    }
+    return $r;
+}
+
+// Émet un bloc HTML (balisage + <script>) en pied de page, quel que soit le thème
+function osmme_emit_footer($html) {
+    global $template;
+    if (osmme_theme_prints_footer_elements() || !isset($template->scriptLoader)) {
+        $template->append('footer_elements', $html);
+        return;
+    }
+    $js = <<<'JSEOF'
+(function(){
+  var H = __HTML__;
+  var host = document.getElementById('the_page') || document.body;
+  var tpl = document.createElement('template');
+  tpl.innerHTML = H;
+  // innerHTML n'exécute pas les <script> : on les retire puis on les rejoue dans l'ordre (src = attente du chargement)
+  var scripts = Array.prototype.slice.call(tpl.content.querySelectorAll('script'));
+  scripts.forEach(function(s){ s.parentNode.removeChild(s); });
+  host.appendChild(tpl.content);
+  (function next(){
+    var o = scripts.shift(); if (!o) return;
+    var n = document.createElement('script');
+    if (o.src) { n.onload = n.onerror = next; n.src = o.src; document.body.appendChild(n); }
+    else { n.text = o.textContent; document.body.appendChild(n); next(); }
+  })();
+})();
+JSEOF;
+    $template->scriptLoader->add_inline(str_replace('__HTML__', osmme_js($html), $js) . "\n", array());
+}
+
+// Exécute f dès que le DOM est prêt (tout de suite s'il l'est déjà : cas du pied de page)
+function osmme_ready_js() {
+    return 'window.osmmeReady=window.osmmeReady||function(f){if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",f);}else{f();}};';
+}
+
 // Positions possibles de la grande carte : en haut, en bas, ou pas d'affichage
 function osmme_valid_pos($v) { return in_array($v, array('top', 'bottom', 'none'), true); }
 
@@ -258,7 +353,14 @@ function osmme_album_positions() {
 
 // Position effective de la grande carte pour un album : le réglage de l'album l'emporte sur le réglage
 // général ; « en haut » devient « en bas » si piwigo-openstreetmap est actif (il affiche déjà sa carte en haut).
-function osmme_map_position($cat_id = 0, $is_home = false) {
+// Albums dont le réglage s'applique aussi aux sous-albums (JSON {id_album: 1})
+function osmme_album_subflags() {
+    global $conf;
+    $j = json_decode(isset($conf['osm_map_album_sub']) ? $conf['osm_map_album_sub'] : '{}', true);
+    return is_array($j) ? $j : array();
+}
+
+function osmme_map_position($cat_id = 0, $is_home = false, $uppercats = '') {
     global $conf;
     $pos = (isset($conf['osm_map_position']) && osmme_valid_pos($conf['osm_map_position'])) ? $conf['osm_map_position'] : 'bottom';
     // Page d'accueil : réglage propre (vide = suit le réglage général)
@@ -267,7 +369,17 @@ function osmme_map_position($cat_id = 0, $is_home = false) {
     }
     if ($cat_id > 0) {
         $a = osmme_album_positions();
-        if (isset($a[$cat_id]) && osmme_valid_pos($a[$cat_id])) $pos = $a[$cat_id];
+        if (isset($a[$cat_id]) && osmme_valid_pos($a[$cat_id])) {
+            $pos = $a[$cat_id];
+        } elseif ((!isset($a[$cat_id]) || $a[$cat_id] !== 'general') && $uppercats !== '') {
+            // « general » = l'album a choisi de suivre le réglage général (pas d'héritage). Sinon : réglage du parent le plus proche dont la case « sous-albums » est cochée
+            $sf = osmme_album_subflags();
+            $anc = array_reverse(array_map('intval', explode(',', $uppercats)));
+            foreach ($anc as $aid) {
+                if ($aid === $cat_id || $aid <= 0) continue;
+                if (!empty($sf[$aid]) && isset($a[$aid]) && osmme_valid_pos($a[$aid])) { $pos = $a[$aid]; break; }
+            }
+        }
     }
     if ($pos === 'top' && osmme_native_osm_active()) $pos = 'bottom';
     return $pos;
@@ -295,7 +407,8 @@ function osmme_inject_map_block() {
     $osmme_cat = !empty($page['category']['id']) ? (int)$page['category']['id'] : 0;
     // Page d'accueil = liste des albums racine : ni album, ni vue « à plat »
     $osmme_home = ($osmme_cat === 0 && empty($page['flat']) && in_array($section, array('categories', ''), true));
-    $osmme_pos = osmme_map_position($osmme_cat, $osmme_home);
+    $osmme_upper = !empty($page['category']['uppercats']) ? (string)$page['category']['uppercats'] : '';
+    $osmme_pos = osmme_map_position($osmme_cat, $osmme_home, $osmme_upper);
     if ($osmme_pos === 'none') return;
 
     $root   = get_root_url();
@@ -460,12 +573,12 @@ function osmme_inject_map_block() {
         . 'window.OSM_API_URL="' . $api_url . '";'
         . '</script>'
         . '<script src="' . $js_url . '"></script>'
-        . '<script>document.addEventListener("DOMContentLoaded",function(){'
+        . '<script>osmmeReady(function(){'
         . ($osmme_pos === 'top' ? osmme_move_to_top_js() : '')
         . 'OSMMap.init({mapHeight:' . $height . ',apiUrl:window.OSM_API_URL,initZoom:' . (int)$conf['osm_map_zoom'] . ',tile:"' . ($conf['osm_map_tile'] ?? 'carto_voyager') . '"});'
         . '});</script>';
 
-    $template->append('footer_elements', $html);
+    osmme_emit_footer($html);
 }
 
 function osmme_inject_on_photo_page() {
@@ -534,7 +647,7 @@ function osmme_inject_on_photo_page() {
   function place() {
     if (!C.inPanel) return true; // piwigo-openstreetmap actif : sa carte occupe le panneau, la nôtre reste en bas
     if (wrap.getAttribute('data-placed')) return true;
-    var sels = ['.imageInfoTable', '#infoTable', '#info-tab .card-body', '#theImageInfos .card-body', '#theImageInfos', '#info-content', '#Information', '.card-info'];
+    var sels = ['.macadam-info-list', '.imageInfoTable', '#infoTable', '#info-tab .card-body', '#theImageInfos .card-body', '#theImageInfos', '#info-content', '#Information', '.card-info'];
     var host = null, i;
     for (i = 0; i < sels.length && !host; i++) { host = document.querySelector(sels[i]); }
     if (host && !host.contains(wrap)) {
@@ -598,7 +711,7 @@ function osmme_inject_on_photo_page() {
 JSEOF;
     $html .= '<script>' . str_replace('__CFG__', json_encode($cfg, JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP), $js) . '</script>';
 
-    $template->append('footer_elements', $html);
+    osmme_emit_footer($html);
 }
 
 
@@ -822,20 +935,48 @@ function osmme_cat_modify() {
     // Enregistrement (avant l'affichage de la valeur courante)
     if (isset($_POST['submit']) && isset($_POST['osmme_album_display'])
         && isset($_POST['pwg_token']) && $_POST['pwg_token'] === get_pwg_token()) {
-        $v = $_POST['osmme_album_display'];
+        $v = !empty($_POST['osmme_album_del']) ? '' : $_POST['osmme_album_display'];
         $all = osmme_album_positions();
         if (osmme_valid_pos($v)) { $all[$cat_id] = $v; } else { unset($all[$cat_id]); }
         $json = json_encode((object)$all);
         conf_update_param('osm_map_album_pos', $json);
         $conf['osm_map_album_pos'] = $json;
+        $sfl = osmme_album_subflags();
+        if (osmme_valid_pos($v) && !empty($_POST['osmme_album_sub'])) { $sfl[$cat_id] = 1; } else { unset($sfl[$cat_id]); }
+        $sjson = json_encode((object)$sfl);
+        conf_update_param('osm_map_album_sub', $sjson);
+        $conf['osm_map_album_sub'] = $sjson;
     }
 
     $all = osmme_album_positions();
     $cur = (isset($all[$cat_id]) && osmme_valid_pos($all[$cat_id])) ? $all[$cat_id] : '';
+    $isGeneral = (isset($all[$cat_id]) && $all[$cat_id] === 'general');
+    if ($isGeneral) $cur = 'general';
+    $curSub = ($cur !== '' && !empty(osmme_album_subflags()[$cat_id])) ? true : false;
     $labels = array('top' => 'En haut', 'bottom' => 'En bas', 'none' => 'Pas d\'affichage');
     $gen = (isset($conf['osm_map_position']) && osmme_valid_pos($conf['osm_map_position'])) ? $conf['osm_map_position'] : 'bottom';
 
-    $opts = '<option value=""' . ($cur === '' ? ' selected' : '') . '>Réglage général (actuellement : ' . $labels[$gen] . ')</option>';
+    // Sans réglage propre : l'album peut hériter du réglage d'un parent dont la case « sous-albums » est cochée
+    $inhLabel = '';
+    if ($cur === '' || $cur === 'general') {
+        $r = pwg_db_fetch_assoc(pwg_query('SELECT uppercats FROM ' . CATEGORIES_TABLE . ' WHERE id = ' . $cat_id));
+        if ($r && $r['uppercats'] !== '') {
+            $sf = osmme_album_subflags();
+            foreach (array_reverse(array_map('intval', explode(',', $r['uppercats']))) as $aid) {
+                if ($aid === $cat_id || $aid <= 0) continue;
+                if (!empty($sf[$aid]) && isset($all[$aid]) && osmme_valid_pos($all[$aid])) {
+                    $n = pwg_db_fetch_assoc(pwg_query('SELECT name FROM ' . CATEGORIES_TABLE . ' WHERE id = ' . $aid));
+                    $inhLabel = 'Hérité de « ' . strip_tags(trim(strip_tags(isset($n['name']) ? $n['name'] : '#' . $aid))) . ' » (' . $labels[$all[$aid]] . ')';
+                    break;
+                }
+            }
+        }
+    }
+    $opts = '<option value=""' . ($cur === '' ? ' selected' : '') . '>' . ($inhLabel !== '' ? $inhLabel : 'Général (' . $labels[$gen] . ')') . '</option>';
+    // Album qui hériterait d'un parent : option pour suivre le réglage général à la place
+    if ($inhLabel !== '' || $cur === 'general') {
+        $opts .= '<option value="general"' . ($cur === 'general' ? ' selected' : '') . '>Général (' . $labels[$gen] . ') — sans héritage</option>';
+    }
     foreach ($labels as $k => $l) {
         $opts .= '<option value="' . $k . '"' . ($cur === $k ? ' selected' : '') . '>' . $l . '</option>';
     }
@@ -845,9 +986,15 @@ function osmme_cat_modify() {
         'token' => get_pwg_token(),
         'url'   => get_root_url() . 'plugins/osm_map/osmme-albumpos.php',
         'title' => 'OSM Map Plus — carte de l\'album',
+        'shortTitle' => 'OSM Map Plus',
         'help'  => 'Prend la main sur le réglage général d\'OSM Map Plus pour cet album.' . $note,
         'opts'  => $opts,
         'saved' => 'Enregistré',
+        'sub'   => $curSub,
+        'subLabel' => 'Appliquer aux sous-albums',
+        'hasOwn' => ($cur !== ''),
+        'delLabel' => 'Supprimer le réglage',
+        'delHelp' => 'Supprime le réglage de cet album : il suivra de nouveau le réglage général.',
     );
 
     $js = <<<'JSEOF'
@@ -862,15 +1009,44 @@ document.addEventListener('DOMContentLoaded', function () {
     var row = document.createElement('div');
     row.className = 'cat-modify-input-container';
     row.id = 'osmme-cat-row';
-    row.innerHTML = '<label for="osmme-album-display">&#127760; ' + esc(C.title) + '</label>'
-      + '<select id="osmme-album-display" style="width:100%;padding:12px 14px;border:none;background:#f3f3f3;font-size:1rem;color:inherit;">' + C.opts + '</select>'
-      + '<span style="display:block;margin-top:6px;color:#777;font-size:0.9em;">' + esc(C.help) + ' <b id="osmme-cat-msg" style="color:#2e7d32;"></b></span>';
+    var cbs = 'display:inline-flex;align-items:center;justify-content:flex-start;text-align:left;gap:6px;margin:0;font-weight:normal;font-size:0.95rem;color:inherit;text-transform:none;line-height:1.3;',
+        cbi = 'width:auto;height:auto;margin:0;flex:none;position:static;';
+    // Disposition compacte (3 lignes max) : [titre + menu] / [cases + message]
+    row.innerHTML = '<div style="display:flex;align-items:center;gap:10px;">'
+      + '<label for="osmme-album-display" title="' + esc(C.help) + '" style="margin:0;white-space:nowrap;">&#127760; ' + esc(C.shortTitle) + ' <span style="cursor:help;font-weight:normal;color:#777;">&#9432;</span></label>'
+      + '<select id="osmme-album-display" style="flex:1;min-width:0;padding:10px 12px;border:none;background:#f3f3f3;font-size:1rem;color:inherit;">' + C.opts + '</select></div>'
+      + '<div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px 18px;margin-top:8px;">'
+      + '<label title="Le réglage s\'applique aussi aux sous-albums (sauf ceux qui ont leur propre réglage)." style="' + cbs + '"><input type="checkbox" style="' + cbi + '" id="osmme-album-sub"' + (C.sub ? ' checked' : '') + '> ' + esc(C.subLabel) + '</label>'
+      + '<label id="osmme-album-delrow" title="' + esc(C.delHelp) + '" style="' + cbs + 'display:' + (C.hasOwn ? 'inline-flex' : 'none') + ';"><input type="checkbox" style="' + cbi + '" id="osmme-album-del"> ' + esc(C.delLabel) + '</label>'
+      + '<b id="osmme-cat-msg" style="color:#2e7d32;font-size:0.9em;"></b></div>';
+    // Placement : dans le formulaire, après le dernier interrupteur (comme en Piwigo 16)
     var sw = box.querySelectorAll('.cat-modify-switch-container'), last = sw.length ? sw[sw.length - 1] : null;
     if (last && last.parentNode === box) { box.insertBefore(row, last.nextSibling); } else { box.appendChild(row); }
+    // Piwigo 17 : certains conteneurs ont une hauteur fixe et coupent le contenu (EditorPlus/CKEditor allongent aussi
+    // la description). On lève la coupure sur les parents concernés : le bloc s'affiche en entier, la page défile.
+    function osmmeUnclip() {
+      for (var p = row.parentElement; p && p !== document.body && p.id !== 'the_page'; p = p.parentElement) {
+        var cs = getComputedStyle(p), clips = /hidden|clip|auto|scroll/.test(cs.overflowY);
+        var fixedH = cs.maxHeight !== 'none' || (clips && p.scrollHeight > p.clientHeight + 1);
+        if (clips && fixedH) { p.style.overflow = 'visible'; p.style.overflowY = 'visible'; p.style.maxHeight = 'none'; p.style.height = 'auto'; }
+      }
+    }
+    osmmeUnclip();
+    [100, 400, 1000, 2000].forEach(function (t) { setTimeout(osmmeUnclip, t); });
+    window.addEventListener('resize', osmmeUnclip);
+    if (window.ResizeObserver) { new ResizeObserver(osmmeUnclip).observe(box); }
     var sel = document.getElementById('osmme-album-display'), msg = document.getElementById('osmme-cat-msg');
-    sel.addEventListener('change', function () {
+    var subc = document.getElementById('osmme-album-sub');
+    var delc = document.getElementById('osmme-album-del'), delrow = document.getElementById('osmme-album-delrow');
+    function sync() {
+      var noSub = (sel.value === '' || sel.value === 'general'); subc.disabled = noSub; if (noSub) subc.checked = false;
+      delrow.style.display = (sel.value === '') ? 'none' : 'inline-flex'; if (sel.value === '') delc.checked = false;
+    }
+    sync();
+    function send() {
+      sync();
       var fd = new FormData();
-      fd.append('cat_id', C.catId); fd.append('pos', sel.value); fd.append('pwg_token', C.token);
+      fd.append('cat_id', C.catId); fd.append('pos', sel.value); fd.append('sub', subc.checked ? '1' : '0'); fd.append('pwg_token', C.token);
       msg.style.color = '#777'; msg.textContent = '…';
       fetch(C.url, {method: 'POST', body: fd, credentials: 'same-origin'})
         .then(function (r) { return r.json(); })
@@ -879,7 +1055,10 @@ document.addEventListener('DOMContentLoaded', function () {
           else { msg.style.color = '#c62828'; msg.textContent = '✗ Erreur'; }
         })
         .catch(function () { msg.style.color = '#c62828'; msg.textContent = '✗ Erreur'; });
-    });
+    }
+    sel.addEventListener('change', send);
+    delc.addEventListener('change', function () { if (delc.checked) { sel.value = ''; send(); } });
+    subc.addEventListener('change', send);
     return;
   }
 
@@ -889,7 +1068,7 @@ document.addEventListener('DOMContentLoaded', function () {
   if (!f) return;
   var p = document.createElement('p');
   p.id = 'osmme-cat-row'; p.style.margin = '16px 0';
-  p.innerHTML = '<strong>&#127760; ' + esc(C.title) + '</strong><br><select name="osmme_album_display" style="margin-top:4px;">' + C.opts + '</select><br><span style="color:#777;font-size:0.9em;">' + esc(C.help) + '</span>';
+  p.innerHTML = '<strong>&#127760; ' + esc(C.title) + '</strong><br><select name="osmme_album_display" style="margin-top:4px;">' + C.opts + '</select><br><label><input type="checkbox" name="osmme_album_sub" value="1"' + (C.sub ? ' checked' : '') + '> ' + esc(C.subLabel) + '</label><br>' + (C.hasOwn ? '<label><input type="checkbox" name="osmme_album_del" value="1"> ' + esc(C.delLabel) + '</label><br>' : '') + '<span style="color:#777;font-size:0.9em;">' + esc(C.help) + '</span>';
   var btn = f.querySelector('input[name="submit"], button[name="submit"]');
   var anchor = btn ? (btn.closest('p, .formButtons, .buttons, div') || btn) : null;
   if (anchor && anchor.parentNode && f.contains(anchor)) { anchor.parentNode.insertBefore(p, anchor); } else { f.appendChild(p); }

@@ -480,3 +480,11 @@ a.osm-pi-info:hover .osm-pi-name { text-decoration: underline; color: #1a73e8; }
 #osm-btn-slideshow:hover { background: #1558b0; }
 #osm-slideshow-order { margin-left: auto; margin-right: 6px; padding: 3px 4px; font-size: 12px; border: 1px solid #ccc; border-radius: 5px; background: #fff; max-width: 96px; }
 #osm-btn-slideshow { margin-left: 0 !important; }
+
+/* ── Thème Macadamia : la carte est insérée en fin de #the_page, collée aux bords et au pied de page → marges ── */
+.macadam-main-container > #osm-map-container {
+  margin: 20px 24px 48px;
+}
+@media (max-width: 768px) {
+  .macadam-main-container > #osm-map-container { margin: 16px 10px 40px; }
+}

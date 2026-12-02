@@ -41,13 +41,14 @@ OSM Map Plus peut être utilisé seul ou à côté de `piwigo-openstreetmap` (vo
 | Créer un album depuis la carte | — | **Oui** (administrateurs) |
 | Fonds de carte | Mapnik, OSM, serveurs de tuiles personnalisés | Carto Voyager, OSM, **OSM France**, **OpenFreeMap (vectoriel)**, Satellite, **Satellite + noms**, Topographique ; choix mémorisé par visiteur |
 | Vue 3D en relief | — | **Oui** (bouton « 3D » sur toutes les cartes) |
-| Position de la carte | Fixe | **En haut / en bas / pas d'affichage**, réglage général **et par album** (page Propriétés) |
+| Position de la carte | Fixe | **En haut / en bas / pas d'affichage**, réglage général **et par album** (onglet « Affichage par album » ou page Propriétés de l'album) |
 | Petite carte de la page photo | Panneau de droite | Panneau « Information » avec **vignette de la photo** comme repère, fonds au choix, bouton 3D |
 | Géotaggage par lot | Action « OSM GeoTag » (petite carte) | Action **« OSM Map Plus »** : grande carte, **recherche de lieu**, lieux favoris, Copier/Coller, fonds de carte, option « effacer le GPS » |
 | Géotaggage unitaire | Carte + recherche | Carte + recherche + **lieux favoris** + Copier/Coller + « Lieu favori » en un clic |
 | Lieux favoris | Liste de lieux enregistrés | **Page de gestion** (ajout, édition, carte, hiérarchie), **export/import JSON**, sauvegarde automatique, **import des lieux de piwigo-openstreetmap** |
 | Contrôle des positions | — | **Comparaison base / GPS EXIF** du fichier, page d'audit « Écarts GPS / EXIF », page « Photos sans GPS » |
 | Piwigo 16 | Oui | Oui (page Propriétés d'album adaptée) |
+| Piwigo 17 (beta1) et thème Macadamia | — | Oui (carte affichée même si le thème n'affiche pas `footer_elements`) |
 
 **Là où piwigo-openstreetmap reste devant :** traces GPX, réglages de repères et de popups, serveurs de tuiles personnalisés et traductions en 31 langues (l'interface d'OSM Map Plus est en français ; l'anglais n'est que partiel pour l'instant).
 
@@ -72,6 +73,11 @@ Pour mettre à jour : remplacer le dossier `plugins/osm_map/` (ou utiliser la mi
 |---|---|---|
 | Affichage public | Non | Carte visible par les visiteurs non connectés (photos des albums publics uniquement) |
 | Hauteur de la carte | 500 px | Entre 200 et 1200 px |
+| Carte galerie — marges extérieures | auto | Espace vide autour de la carte de la galerie (haut / droite / bas / gauche, 0 à 300 px ; vide = automatique) |
+| Carte galerie — épaisseur du cadre | 1 px haut/bas, 14 px côtés | Largeur des bandes autour de la carte (par côté, 0 à 100 px) |
+| Carte galerie — aspect du cadre | Plat | Plat, relief ou creux (biseau calculé depuis la couleur du cadre) |
+| Carte galerie — ombre | Automatique | Automatique, aucune, légère, moyenne ou forte |
+| Carte galerie — couleur du cadre | #dddddd | Couleur des bandes autour de la carte (sélecteur, ou « Par défaut ») |
 | Hauteur carte mondiale | 600 px | Hauteur de la page « OSM Map Plus » (300 à 2000 px) |
 | Nombre max de photos | 5000 | Limite indicative pour la carte galerie (0 = illimité) |
 | Zoom initial | 5 | 1 = monde entier, 18 = détail rue ; la carte se recentre ensuite sur les photos |
@@ -149,6 +155,18 @@ Code généré par [Claude](https://claude.ai) (Anthropic) via une session de d�
 GNU GPL-2.0 ou ultérieure — voir le fichier [LICENSE](LICENSE).
 
 ## Changelog
+- **1.1.30** — Paramètres : le tableau d'affichage de la carte par album passe dans son propre onglet, **« Affichage par album »**, entre « Paramètres » et « Lieux favoris ».
+- **1.1.29** — Piwigo 17 / thème **Macadamia** : la carte de la galerie ne s'affichait pas car le `footer.tpl` du thème n'affiche pas `footer_elements` ; détection automatique, avec repli sur les scripts de pied de page de Piwigo (la carte se place aussi dans le panneau d'infos de la page photo de Macadamia). Nouveaux réglages de la carte de la galerie : **marges** extérieures, **épaisseur du cadre** (par côté), **couleur du cadre**, **aspect du cadre** (plat, relief, creux) et **ombre** (voir Configuration) ; tous vides par défaut = rendu inchangé. Page de réglages : après l'enregistrement, le formulaire affiche les valeurs qui viennent d'être enregistrées (il affichait les précédentes) ; les champs numériques acceptent n'importe quelle valeur en pixels (marges et hauteurs de carte n'ont plus à être des multiples de 4, 10 ou 50).
+- **1.1.19** — Paramètres : sous la case « Appliquer aux sous-albums » cochée, le nombre d'albums qui en héritent est indiqué.
+- **1.1.18** — Quand un sous-album reçoit un réglage différent de celui de son parent coché, la case « Appliquer aux sous-albums » du parent est décochée automatiquement, sauf si d'autres sous-albums en héritent encore.
+- **1.1.16** — Paramètres : le tableau se met à jour en place, sans rechargement visible de la page. Les sous-albums qui héritent d'un parent ont une case « Supprimer le réglage » : l'album suit alors le réglage général (option « sans héritage »), et sa propre case le fait hériter de nouveau.
+- **1.1.13** — Paramètres : le tableau « Affichage de la carte par album » liste aussi les sous-albums qui héritent d'un parent (« Hérité de « parent » (…) »), avec possibilité de leur donner un réglage propre.
+- **1.1.12** — Propriétés de l'album : un sous-album sans réglage propre affiche « Hérité de « parent » (…) » au lieu de « Général », quand il suit un parent dont la case « sous-albums » est cochée.
+- **1.1.11** — Piwigo 17 : le titre « OSM Map Plus — … » et la version s'affichent dans l'en-tête des pages d'administration du plugin (au lieu de « Piwigo Administration Page »).
+- **1.1.10** — Propriétés de l'album : champ compact (titre et menu sur une ligne, cases sur la suivante), compatible Piwigo 16 et 17 (il était coupé en 17) ; libellés alignés à gauche, textes d'aide en infobulle (ⓘ).
+- **1.1.4** — Case « Supprimer le réglage » par album (Paramètres et Propriétés de l'album) : l'album revient au réglage général.
+- **1.1.3** — La case « Appliquer aux sous-albums » est aussi dans la page « Propriétés » de l'album.
+- **1.1.2** — Nouveau : case « Appliquer aux sous-albums » sur chaque ligne du tableau « Affichage de la carte par album » (le sous-album ayant son propre réglage garde le sien).
 - **1.1.1** — Correctif : les liens vers les photos ouvertes depuis les cartes (popup d'un marqueur, panneau liste, diaporama, vue 3D) portent maintenant un **album de contexte** (l'album filtré sur la carte, sinon un album auquel la photo appartient et que le visiteur peut voir). Le chevron « haut » de la page photo mène donc à un vrai album et non plus à la liste globale à plat (`index.php?/categories/flat/start-N`). Nouveau réglage « Affichage de la carte sur la page d’accueil » (comme le réglage général / en haut / en bas / pas d’affichage).
 - **1.1.0** — Gestion par lot (mode global) : nouvelle action **« OSM Map Plus »** avec grande carte, recherche de lieu, lieux favoris, choix du fond, Copier/Coller et option « Effacer le GPS » ; la position choisie est appliquée à toutes les photos sélectionnées (enregistrement assuré par le plugin lui-même), bouton « Lieu favori » (mode unitaire et par lot) et barre d’onglets commune aux pages d’administration : Paramètres, Lieux favoris, Photos sans GPS, Écarts GPS / EXIF. Page photo : la petite carte s’intègre au panneau « Information » du thème, avec la vignette de la photo comme repère (repli en bas de page si le panneau n’est pas trouvé). Nouveau réglage « Position de la carte de la galerie » (haut/bas) ; si piwigo-openstreetmap est actif, nos cartes restent en bas de page. Carte de la galerie : option « Pas d’affichage » et réglage par album dans la page « Propriétés » de l’album, qui prend la main sur le réglage général. Propriétés d’un album : compatible Piwigo 16 (page en AJAX, le choix est enregistré dès qu’il change). Lieux favoris : import plus robuste depuis piwigo-openstreetmap (table <préfixe>osm_places détectée, nombre de lieux affiché sur le bouton). Page Lieux favoris : bloc « Sauvegarde et import » placé en haut. Page photo : correction de la carte écrasée avec le thème Modus (placée avant la liste d’infos, avec repli sous la photo si le panneau est trop étroit). Paramètres : nouvelle section « Affichage de la carte par album » listant les albums avec réglage propre (haut/bas/masqué, modifiable sur place, avec ajout d’un album). Durcissement sécurité : jetons CSRF stricts, JSON échappé dans les blocs <script>, échappement des valeurs dans les panneaux de la carte.
 - **1.0.8.2** — Correction : liens et vignettes des photos (clic sur la carte, mode « Vignettes », audit EXIF) quand Piwigo est installé dans un sous-dossier (`https://site/piwigo/`) : les adresses renvoyées sont maintenant absolues (merci à [Charles-69](https://github.com/Charles-69)).
