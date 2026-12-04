@@ -9,6 +9,7 @@ include_once(dirname(__FILE__) . '/../include/admin_tabs.inc.php');
 global $conf, $template;
 
 $page['title'] = 'OSM Map Plus';
+if (!headers_sent()) { header('Cache-Control: no-store, no-cache, must-revalidate'); header('Pragma: no-cache'); }
 
 // Réglages généraux utilisés par le bloc (mêmes valeurs que sur la page Paramètres)
 $osm_position      = (isset($conf['osm_map_position']) && in_array($conf['osm_map_position'], array('top', 'bottom', 'none'), true)) ? $conf['osm_map_position'] : 'bottom';
@@ -149,7 +150,7 @@ $osmme_ep  = get_root_url() . 'plugins/osm_map/osmme-albumpos.php';
   var EP = <?= osmme_js($osmme_ep) ?>, TOKEN = <?= osmme_js($osmme_tok) ?>;
   // Mise à jour en place du bloc (sans recharger la page) : on relit la page et on remplace le contenu du bloc
   function osmmeRefresh() {
-    fetch(window.location.pathname + window.location.search, {credentials: 'same-origin'}).then(function (r) { return r.text(); }).then(function (h) {
+    fetch(window.location.pathname + window.location.search, {credentials: 'same-origin', cache: 'no-store'}).then(function (r) { return r.text(); }).then(function (h) {
       var n = new DOMParser().parseFromString(h, 'text/html').getElementById('osmme-albstate'), o = document.getElementById('osmme-albstate');
       if (n && o) o.innerHTML = n.innerHTML;
     }).catch(function () {});
@@ -164,6 +165,14 @@ $osmme_ep  = get_root_url() . 'plugins/osm_map/osmme-albumpos.php';
     }).catch(function () { if (msg) { msg.style.color = '#c62828'; msg.textContent = '✗ Erreur'; } });
   }
   // Délégation sur le bloc entier : il reste en place quand son contenu est remplacé
+  // Synchronisation avec la page « Propriétés » d'un album (modifiée dans un autre onglet ou page précédente) :
+  // on relit l'état à l'ouverture (retour arrière / cache du navigateur), au retour sur l'onglet et au retour de focus.
+  var osmmeLast = Date.now();
+  function osmmeSync() { if (Date.now() - osmmeLast < 1500) return; osmmeLast = Date.now(); osmmeRefresh(); }
+  window.addEventListener('pageshow', function (e) { if (e.persisted) { osmmeLast = 0; osmmeSync(); } });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) osmmeSync(); });
+  window.addEventListener('focus', osmmeSync);
+  osmmeRefresh(); // et une fois à l'ouverture, au cas où la page vienne du cache
   var box = document.getElementById('osmme-albstate');
   box.addEventListener('change', function (e) {
     var t = e.target, tr = t.closest ? t.closest('tr') : null, msg = tr && tr.querySelector('.osmme-albmsg');

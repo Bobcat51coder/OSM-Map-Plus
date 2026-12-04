@@ -1,20 +1,20 @@
 <?php
 /*
 Plugin Name: OSM Map Plus
-Version: 1.1.30
+Version: 1.1.31
 Description: Carte OpenStreetMap pour Piwigo : clustering, 7 fonds de carte, vue 3D, vignettes, diaporama, géotaggage par lot et unitaire, lieux favoris, audit GPS/EXIF, affichage haut/bas/masqué par album. Compatible tous thèmes.
 Plugin URI: https://piwigo.org/ext/extension_view.php?eid=1073
 Author: Bobcat-Fr
 Author URI: 
 Has Settings: true
 */
-// +-----------------------------------------------------------------------+
+// +---------------------------------------------------------------,--------+
 // | OSM Map Plus - Plugin for Piwigo                                      |                                                       |
 // +-----------------------------------------------------------------------+
-// | Conception, cahier des charges et tests : Bobcat-Fr                  |
-// | Développement : Claude (Anthropic) — https://claude.ai               |
-// | Librairies    : Leaflet, MarkerCluster, MapLibre GL, OpenStreetMap   |
-// | Licence       : GPL 2                                               |
+// | Conception, cahier des charges et tests : Bobcat-Fr,Debug:Charles-69  |
+// | Développement : Claude (Anthropic) — https://claude.ai                |
+// | Librairies    : Leaflet, MarkerCluster, MapLibre GL, OpenStreetMap    |
+// | Licence       : GPL 2                                                 |
 // +-----------------------------------------------------------------------+
 /*
  * This file is part of OSM Map Plus.
@@ -35,7 +35,7 @@ Has Settings: true
 defined('PHPWG_ROOT_PATH') or die('Hacking attempt!');
 // --- Définition du plugin ---
 define('OSM_MAP_PATH', PHPWG_PLUGINS_PATH . 'osm_map/');
-define('OSM_MAP_VERSION', '1.1.30');
+define('OSM_MAP_VERSION', '1.1.31');
 // Paramètre anti-cache des fichiers JS/CSS (change à chaque mise à jour des fichiers)
 define('OSM_MAP_ASSET_V', OSM_MAP_VERSION . '.' . (int)@filemtime(__FILE__));
 
@@ -1023,7 +1023,7 @@ document.addEventListener('DOMContentLoaded', function () {
       + '<div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px 18px;margin-top:8px;">'
       + '<label title="Le réglage s\'applique aussi aux sous-albums (sauf ceux qui ont leur propre réglage)." style="' + cbs + '"><input type="checkbox" style="' + cbi + '" id="osmme-album-sub"' + (C.sub ? ' checked' : '') + '> ' + esc(C.subLabel) + '</label>'
       + '<label id="osmme-album-delrow" title="' + esc(C.delHelp) + '" style="' + cbs + 'display:' + (C.hasOwn ? 'inline-flex' : 'none') + ';"><input type="checkbox" style="' + cbi + '" id="osmme-album-del"> ' + esc(C.delLabel) + '</label>'
-      + '<b id="osmme-cat-msg" style="color:#2e7d32;font-size:0.9em;"></b></div>';
+      + '</div>';
     // Placement : dans le formulaire, après le dernier interrupteur (comme en Piwigo 16)
     var sw = box.querySelectorAll('.cat-modify-switch-container'), last = sw.length ? sw[sw.length - 1] : null;
     if (last && last.parentNode === box) { box.insertBefore(row, last.nextSibling); } else { box.appendChild(row); }
@@ -1040,7 +1040,7 @@ document.addEventListener('DOMContentLoaded', function () {
     [100, 400, 1000, 2000].forEach(function (t) { setTimeout(osmmeUnclip, t); });
     window.addEventListener('resize', osmmeUnclip);
     if (window.ResizeObserver) { new ResizeObserver(osmmeUnclip).observe(box); }
-    var sel = document.getElementById('osmme-album-display'), msg = document.getElementById('osmme-cat-msg');
+    var sel = document.getElementById('osmme-album-display');
     var subc = document.getElementById('osmme-album-sub');
     var delc = document.getElementById('osmme-album-del'), delrow = document.getElementById('osmme-album-delrow');
     function sync() {
@@ -1048,18 +1048,49 @@ document.addEventListener('DOMContentLoaded', function () {
       delrow.style.display = (sel.value === '') ? 'none' : 'inline-flex'; if (sel.value === '') delc.checked = false;
     }
     sync();
+    // Bulle de confirmation : affichée sur la ligne du menu « OSM Map Plus », à droite de celui-ci,
+    // donc visible même quand la mise en page de Piwigo 17 coupe le contenu, et sans masquer le bouton d'enregistrement.
+    var toastTimer = null;
+    function toast(text, ok) {
+      var t = document.getElementById('osmme-toast');
+      if (!t) {
+        t = document.createElement('div'); t.id = 'osmme-toast'; t.setAttribute('role', 'status'); t.setAttribute('aria-live', 'polite');
+        t.style.cssText = 'position:absolute;z-index:2147483000;max-width:min(420px,calc(100vw - 32px));box-sizing:border-box;padding:7px 14px;border-radius:8px;'
+          + 'color:#fff;font-size:14px;line-height:1.35;box-shadow:0 6px 20px rgba(0,0,0,.3);opacity:0;transform:translateY(6px);transition:opacity .2s,transform .2s;pointer-events:none;';
+        document.body.appendChild(t);
+      }
+      t.style.background = ok ? '#2e7d32' : '#c62828';
+      t.textContent = text;
+      var r = row.getBoundingClientRect(), w = t.offsetWidth, h = t.offsetHeight;
+      var sr = sel.getBoundingClientRect();
+      // Sur la ligne du menu, à droite de celui-ci ; repli sous le menu si la place manque à droite
+      var left = sr.right + 12, top = sr.top + (sr.height - h) / 2;
+      if (left + w > window.innerWidth - 8) { left = Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8)); top = sr.bottom + 3; }
+      if (top < 8) top = 8; if (top > window.innerHeight - h - 8) top = window.innerHeight - h - 8;
+      t.style.left = (left + window.pageXOffset) + 'px'; t.style.top = (top + window.pageYOffset) + 'px';
+      void t.offsetWidth;
+      t.style.opacity = '1'; t.style.transform = 'translateY(0)';
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(function () { t.style.opacity = '0'; t.style.transform = 'translateY(6px)'; }, ok ? 4500 : 7000);
+    }
     function send() {
       sync();
       var fd = new FormData();
       fd.append('cat_id', C.catId); fd.append('pos', sel.value); fd.append('sub', subc.checked ? '1' : '0'); fd.append('pwg_token', C.token);
-      msg.style.color = '#777'; msg.textContent = '…';
       fetch(C.url, {method: 'POST', body: fd, credentials: 'same-origin'})
         .then(function (r) { return r.json(); })
         .then(function (d) {
-          if (d && d.ok) { msg.style.color = '#2e7d32'; msg.textContent = '✓ ' + C.saved; }
-          else { msg.style.color = '#c62828'; msg.textContent = '✗ Erreur'; }
+          if (d && d.ok) {
+            var text = '✓ ' + C.saved;
+            // Nombre de sous-albums concernés quand la case est cochée (réglage propre à l'album, pas « général »)
+            if (subc.checked && !subc.disabled) {
+              var n = (typeof d.subs === 'number') ? d.subs : null;
+              if (n !== null) text += n > 0 ? ' — ' + n + (n > 1 ? ' sous-albums mis à jour' : ' sous-album mis à jour') : ' — aucun sous-album concerné';
+            }
+            toast(text, true);
+          } else { toast('✗ Erreur : réglage non enregistré', false); }
         })
-        .catch(function () { msg.style.color = '#c62828'; msg.textContent = '✗ Erreur'; });
+        .catch(function () { toast('✗ Erreur : réglage non enregistré', false); });
     }
     sel.addEventListener('change', send);
     delc.addEventListener('change', function () { if (delc.checked) { sel.value = ''; send(); } });

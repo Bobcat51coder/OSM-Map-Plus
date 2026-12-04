@@ -62,4 +62,19 @@ if ($pos !== '') {
     }
 }
 conf_update_param('osm_map_album_sub', json_encode((object)$sf));
-echo json_encode(array('ok' => true, 'pos' => $pos, 'unflagged' => $unflagged));
+
+// Nombre de sous-albums qui suivent maintenant ce réglage (case « sous-albums » cochée) :
+// descendants sans réglage propre dont l'ancêtre le plus proche ayant un réglage appliqué aux sous-albums est cet album.
+$subs = 0; $subFlag = !empty($sf[$cat_id]) && in_array($pos, array('top', 'bottom', 'none'), true);
+if ($subFlag) {
+    $q = pwg_query('SELECT id, uppercats FROM ' . CATEGORIES_TABLE);
+    while ($c = pwg_db_fetch_assoc($q)) {
+        $cid = (int)$c['id'];
+        if ($cid === $cat_id || isset($all[$cid])) continue;
+        foreach (array_reverse(array_map('intval', explode(',', $c['uppercats']))) as $x) {
+            if ($x === $cid || $x <= 0) continue;
+            if (!empty($sf[$x]) && isset($all[$x]) && in_array($all[$x], array('top', 'bottom', 'none'), true)) { if ($x === $cat_id) $subs++; break; }
+        }
+    }
+}
+echo json_encode(array('ok' => true, 'pos' => $pos, 'unflagged' => $unflagged, 'sub' => $subFlag, 'subs' => $subs));
