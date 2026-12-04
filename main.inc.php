@@ -144,7 +144,9 @@ function osmme_loader_js() {
         . "function ld(s,n){var e=document.createElement('script');e.src=s;e.onload=n;e.onerror=n;document.head.appendChild(e);}"
         . "function st2(){if(nc&&window.L&&!window.L.markerClusterGroup){ld(MJS,cb);}else{cb();}}"
         . "function go(){if(window.L&&window.L.map){st2();}else{ld(LJS,st2);}}"
-        . "if(document.readyState==='complete'){go();}else{window.addEventListener('load',go);}};";
+        // Dès que le DOM est prêt (les scripts de la page, Leaflet d'un autre plugin compris, sont alors exécutés) :
+        // attendre l'événement « load » retardait la carte jusqu'à l'arrivée de toutes les vignettes de la page.
+        . "if(document.readyState!=='loading'){go();}else{document.addEventListener('DOMContentLoaded',go);}};";
 }
 
 function osmme_inject_assets() {
