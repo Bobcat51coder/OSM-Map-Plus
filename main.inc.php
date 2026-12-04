@@ -484,12 +484,15 @@ function osmme_inject_map_block() {
 
     // ── Filtre catégorie courante ─────────────────────────────────────────
     // Si on est dans un album précis ($page['category']), on ne montre que ses photos
+    // et celles de ses sous-albums (un album qui ne contient que des sous-albums a aussi sa carte)
     $cat_join  = '';
     $cat_where = '';
     if (!empty($page['category']['id'])) {
         $cat_id   = (int)$page['category']['id'];
+        $cat_ids  = array_map('intval', get_subcat_ids(array($cat_id)));
+        if (empty($cat_ids)) $cat_ids = array($cat_id);
         $cat_join  = ' INNER JOIN ' . IMAGE_CATEGORY_TABLE . ' AS ic_cat ON ic_cat.image_id = i.id';
-        $cat_where = ' AND ic_cat.category_id = ' . $cat_id;
+        $cat_where = ' AND ic_cat.category_id IN (' . implode(',', $cat_ids) . ')';
     }
 
     // ── Compter les photos GPS (pour décider d'afficher ou non la carte) ──

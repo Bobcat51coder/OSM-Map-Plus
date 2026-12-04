@@ -23,7 +23,7 @@ function osmme_pick_albums(array $ids, $prefer_cat = 0) {
     $res = pwg_query('SELECT ic.image_id, c.id, c.name, c.permalink FROM ' . IMAGE_CATEGORY_TABLE . ' AS ic
         INNER JOIN ' . CATEGORIES_TABLE . ' AS c ON c.id = ic.category_id
         WHERE ic.image_id IN (' . implode(',', $ids) . ')' . $where_forb . '
-        ORDER BY ic.image_id, (c.id = ' . $prefer_cat . ') DESC, c.id ASC');
+        ORDER BY ic.image_id, (c.id = ' . $prefer_cat . ') DESC, (FIND_IN_SET(' . $prefer_cat . ', c.uppercats) > 0) DESC, c.id ASC');
     $out = array();
     while ($r = pwg_db_fetch_assoc($res)) {
         $iid = (int)$r['image_id'];
