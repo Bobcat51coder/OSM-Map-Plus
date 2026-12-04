@@ -29,8 +29,11 @@ $cat_id    = isset($_GET['cat_id']) ? (int)$_GET['cat_id'] : 0;
 $cat_join  = '';
 $cat_where = '';
 if ($cat_id > 0) {
+    // L'album et tous ses sous-albums
+    $cat_ids = array_map('intval', get_subcat_ids(array($cat_id)));
+    if (empty($cat_ids)) $cat_ids = array($cat_id);
     $cat_join  = ' INNER JOIN ' . IMAGE_CATEGORY_TABLE . ' AS ic_f ON ic_f.image_id = i.id';
-    $cat_where = ' AND ic_f.category_id = ' . $cat_id;
+    $cat_where = ' AND ic_f.category_id IN (' . implode(',', $cat_ids) . ')';
 }
 
 // Pour les visiteurs non connectés : albums publics seulement
