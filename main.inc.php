@@ -476,7 +476,9 @@ function osmme_inject_map_block() {
     }
 
     // ── Si mode public : vérifier qu'il existe au moins un album public ───
-    if (!$is_logged && empty($albums)) {
+    // (hors album seulement : dans un album, $albums n'est pas rempli ; le comptage ci-dessous,
+    // limité aux albums publics pour un visiteur, décide alors de l'affichage)
+    if (!$is_logged && !$in_single_category && empty($albums)) {
         return; // Aucun album public avec photos GPS → rien à afficher
     }
 
