@@ -97,17 +97,33 @@ $photos_script = '<script>'
     . 'window.OSM_CARTO_API_KEY=' . osmme_js(isset($conf['osm_map_carto_api_key']) ? $conf['osm_map_carto_api_key'] : '') . ';'
     . '</script>';
 
+include_once(dirname(__FILE__) . '/include/gpx.inc.php');
+$gpx_items = array();
+foreach (osmme_gpx_visible_list() as $gid => $gg) {
+    $gpx_items[] = array('id' => $gid, 'title' => $gg['title'], 'url' => $root . 'plugins/osm_map/osmme-gpxfile.php?id=' . $gid);
+}
+$gpx_url = $gpx_items ? $root . 'plugins/osm_map/osmme-gpx.php' : '';
+$photos_script = str_replace('</script>', 'window.OSM_GPX_LIST=' . json_encode($gpx_items, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) . ';</script>', $photos_script);
+
 $template->set_filename('osmmap_plus', dirname(__FILE__) . '/template/osmmap_plus.tpl');
 $template->assign(array(
     'GALLERY_TITLE'   => 'OSM Map Plus &mdash; ' . $gallery_title,
     'HOME'            => $home_url,
     'NB_PHOTOS'       => $nb,
+    'GPX_URL'         => $gpx_url,
+    'GPX_SCRIPTS'     => ($gpx_url !== '' || $is_admin === 'true'),
+    'GPX_DRAW'        => ($is_admin === 'true'),
+    'GPX_SAVE_URL'    => $root . 'plugins/osm_map/osmme-gpxsave.php',
+    'GPX_PAGE'        => $root . 'plugins/osm_map/osmme-gpx.php',
+    'GPX_TOKEN'       => ($is_admin === 'true') ? get_pwg_token() : '',
     'PHOTOS_SCRIPT'   => $photos_script,
     'ROOT_URL'        => $root,
     'MAP_BLOCK_TPL'   => dirname(__FILE__) . '/template/map_block.tpl',
     'OSM_PLUGIN_PATH' => $plugin_url,
     'OSM_API_URL'     => $api_url,
     'OSM_MAP_HEIGHT'  => isset($conf['osm_map_plus_height']) ? (int)$conf['osm_map_plus_height'] : 600,
+    'OSM_PLUS_HEIGHT' => max(300, min(2000, isset($conf['osm_map_plus_height']) ? (int)$conf['osm_map_plus_height'] : 600)),
+    'OSM_PLUS_FULL'   => !isset($conf['osm_map_plus_full']) || $conf['osm_map_plus_full'] !== '0',
     'OSM_ALBUMS'      => $albums,
     'TILES_JSON'      => osmme_js($tiles),
     'OSM_MAP_VERSION' => OSM_MAP_ASSET_V,

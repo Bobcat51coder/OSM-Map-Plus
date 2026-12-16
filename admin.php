@@ -34,6 +34,7 @@ if (isset($_POST['submit_osm'])) {
     $public     = !empty($_POST['osm_map_public']) ? '1' : '0';
     $height     = max(200, min(1200, (int)$_POST['osm_map_height']));
     $max_photos = max(0, min(50000, (int)$_POST['osm_map_max_photos']));
+    conf_update_param('osm_map_plus_full', !empty($_POST['osm_map_plus_full']) ? '1' : '0');
     if (isset($_POST['osm_map_plus_height'])) {
         conf_update_param('osm_map_plus_height', max(300, min(2000, (int)$_POST['osm_map_plus_height'])));
     }
@@ -105,6 +106,7 @@ $osm_border_style = (isset($conf['osm_map_border_style']) && in_array($conf['osm
 $osm_shadow = (isset($conf['osm_map_shadow']) && in_array($conf['osm_map_shadow'], array('none', 'soft', 'medium', 'strong'), true)) ? $conf['osm_map_shadow'] : '';
 $osm_border_color = (isset($conf['osm_map_border_color']) && preg_match('/^#[0-9a-fA-F]{6}$/', $conf['osm_map_border_color'])) ? $conf['osm_map_border_color'] : '';
 $osm_max_photos  = isset($conf['osm_map_max_photos'])  ? (int)$conf['osm_map_max_photos']  : 5000;
+$osm_plus_full   = !isset($conf['osm_map_plus_full']) || $conf['osm_map_plus_full'] !== '0';
 $osm_plus_height = isset($conf['osm_map_plus_height']) ? (int)$conf['osm_map_plus_height'] : 600;
 $osm_zoom        = isset($conf['osm_map_zoom'])        ? (int)$conf['osm_map_zoom']        : 5;
 $osm_tile        = isset($conf['osm_map_tile'])        ? $conf['osm_map_tile']             : 'carto_voyager';
@@ -283,11 +285,12 @@ ob_start();
   <!-- Max photos -->
   <div class="osm-admin-row">
     <div class="osm-admin-label">
-      <strong>Hauteur carte mondiale (OSM Map Plus)</strong>
-      <p class="description">Hauteur en pixels de la carte sur la page OSM Map Plus. Min : 300, Max : 2000.</p>
+      <strong>Carte générale (page OSM Map Plus) : hauteur</strong>
+      <p class="description">Par défaut la carte occupe toute la hauteur de la fenêtre. Décochez « Plein écran » pour fixer sa hauteur en pixels (min : 300, max : 2000).</p>
     </div>
     <div class="osm-admin-field">
-      <input type="number" name="osm_map_plus_height" value="<?= $osm_plus_height ?>" min="300" max="2000" step="1"> px
+      <label><input type="checkbox" name="osm_map_plus_full" value="1" <?= $osm_plus_full ? 'checked' : '' ?>> Plein écran</label>
+      &nbsp; ou hauteur fixe : <input type="number" name="osm_map_plus_height" value="<?= $osm_plus_height ?>" min="300" max="2000" step="1"> px
     </div>
   </div>
 

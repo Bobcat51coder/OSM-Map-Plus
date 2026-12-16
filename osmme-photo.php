@@ -57,6 +57,7 @@ function osmme_build_photo_data($row, $base_url, $album = null) {
     return array(
         'id'            => (int)$row['id'],
         'name'          => htmlspecialchars($title, ENT_QUOTES),
+        'comment'       => htmlspecialchars(mb_substr(trim(preg_replace('/\s+/u', ' ', strip_tags(isset($row['comment']) ? (string)$row['comment'] : ''))), 0, 400), ENT_QUOTES),
         'date'          => $row['date_creation'] ? substr($row['date_creation'], 0, 10) : '',
         'album_name'    => (string)$row['album_name'],
         'thumbnail_url' => $thumb,
@@ -72,13 +73,13 @@ if (!empty($_GET['ids'])) {
     );
     if (empty($ids)) { echo '[]'; exit; }
 
-    $query = 'SELECT i.id, i.name, i.file, i.path, i.date_creation,
+    $query = 'SELECT i.id, i.name, i.comment, i.file, i.path, i.date_creation,
             MIN(ic.category_id) AS album_id,
             (SELECT c.name FROM ' . CATEGORIES_TABLE . ' AS c WHERE c.id = MIN(ic.category_id)) AS album_name
         FROM ' . IMAGES_TABLE . ' AS i
         LEFT JOIN ' . IMAGE_CATEGORY_TABLE . ' AS ic ON ic.image_id = i.id
         WHERE i.id IN (' . implode(',', $ids) . ')
-        GROUP BY i.id, i.name, i.file, i.path, i.date_creation
+        GROUP BY i.id, i.name, i.comment, i.file, i.path, i.date_creation
         ORDER BY FIELD(i.id, ' . implode(',', $ids) . ')';
 
     $result = pwg_query($query);
@@ -101,13 +102,13 @@ if ($id <= 0) {
     exit;
 }
 
-$query = 'SELECT i.id, i.name, i.file, i.path, i.date_creation,
+$query = 'SELECT i.id, i.name, i.comment, i.file, i.path, i.date_creation,
         MIN(ic.category_id) AS album_id,
         (SELECT c.name FROM ' . CATEGORIES_TABLE . ' AS c WHERE c.id = MIN(ic.category_id)) AS album_name
     FROM ' . IMAGES_TABLE . ' AS i
     LEFT JOIN ' . IMAGE_CATEGORY_TABLE . ' AS ic ON ic.image_id = i.id
     WHERE i.id = ' . $id . '
-    GROUP BY i.id, i.name, i.file, i.path, i.date_creation';
+    GROUP BY i.id, i.name, i.comment, i.file, i.path, i.date_creation';
 
 $result = pwg_query($query);
 $row    = pwg_db_fetch_assoc($result);

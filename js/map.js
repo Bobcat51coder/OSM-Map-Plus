@@ -73,6 +73,15 @@ var OSMMap = (function () {
   var MLLEAFLET_JS = 'https://cdn.jsdelivr.net/npm/@maplibre/maplibre-gl-leaflet@0.0.22/leaflet-maplibre-gl.js';
   var baseLayer = null, baseKey = null, baseToken = 0, defaultBaseKey = 'carto_voyager';
 
+  // Permet à d'autres scripts (ex. superposition GPX) d'obtenir la carte dès qu'elle existe
+  var extraBounds = null;   // limites supplémentaires à inclure au cadrage initial (ex. tracé GPX)
+  function setExtraBounds(b) { extraBounds = b; }
+  var forcedBounds = null;  // cadrage imposé (ex. photos de la page de vignettes d'un album itinéraire)
+  function setForcedBounds(b) { forcedBounds = b; }
+  var readyCbs = [];
+  function onReady(fn) { if (map) { try { fn(map); } catch (e) { console.error(e); } } else readyCbs.push(fn); }
+  function _fireReady() { var l = readyCbs; readyCbs = []; l.forEach(function (fn) { try { fn(map); } catch (e) { console.error(e); } }); }
+
   // Attend que Leaflet (+ MarkerCluster) soit disponible : réutilise celui d'un autre plugin s'il est déjà là
   function init(options) {
     (window.osmmeLeaflet || function (n, cb) { cb(); })(true, function () { _init(options); });
@@ -90,6 +99,7 @@ var OSMMap = (function () {
     }
     if (!map) return;
     _bindControls();
+    _fireReady();
 
     // Charger les points GPS via l'endpoint léger (lat/lng/id uniquement)
     var pointsUrl = window.OSM_POINTS_URL || options.pointsUrl;
@@ -119,7 +129,7 @@ var OSMMap = (function () {
           if (bounds) {
             try {
               var b = L.latLngBounds(bounds[0], bounds[1]);
-              if (b.isValid()) map.fitBounds(b.pad(0.05));
+              if (forcedBounds && forcedBounds.isValid()) { map.fitBounds(forcedBounds, { maxZoom: 16 }); } else if (b.isValid()) { var fb = b.pad(0.05); if (extraBounds && extraBounds.isValid()) fb.extend(extraBounds); map.fitBounds(fb); }
             } catch(e) {}
           }
           // Désactiver moveend pendant le rendu initial pour éviter les conflits
@@ -372,6 +382,17 @@ var OSMMap = (function () {
         }));
       } catch (e) { console.error('OSM Map: fond vectoriel', e); fail(); }
     }, fail);
+  }
+
+  // Fond de carte pour une autre page (carte GPX) : mêmes fonds que la carte générale. cb(couche) ; fail() si WebGL est indisponible.
+  function createBaseLayer(key, cb, fail) {
+    var t = TILES[key] || TILES['carto_voyager'];
+    if (!TILES[key]) key = 'carto_voyager';
+    if (!t.vector) { cb(L.tileLayer(t.url, { attribution: t.attr, maxZoom: t.maxZoom }), key); return; }
+    _withMapLibre(function () {
+      try { cb(L.maplibreGL({ style: key === 'sat_labels' ? _satLabelsStyle() : t.style, attribution: t.attr }), key); }
+      catch (e) { if (fail) fail(); }
+    }, function () { if (fail) fail(); });
   }
 
   function _buildBasemapControl(currentKey) {
@@ -728,7 +749,7 @@ var OSMMap = (function () {
 
   function _renderPanel(photos) {
     var list    = document.getElementById('osm-panel-list');
-    var countEl = document.getElementById('osm-panel-count');
+    var countEl = document.getElementById('osm-panel-count') || document.getElementById('osm-panel-title');   // la page carte générale n'a que « osm-panel-title »
     if (!list) return;
 
     if (countEl) {
@@ -1192,5 +1213,5 @@ var OSMMap = (function () {
     }, 3500);
   }
 
-  return { init: init };
+  return { createBaseLayer: createBaseLayer, basemapChoices: BASEMAP_CHOICES, init: init, onReady: onReady, setExtraBounds: setExtraBounds, setForcedBounds: setForcedBounds };
 })();

@@ -1,20 +1,20 @@
 <?php
 /*
 Plugin Name: OSM Map Plus
-Version: 1.1.31
+Version: 1.2.0
 Description: Carte OpenStreetMap pour Piwigo : clustering, 7 fonds de carte, vue 3D, vignettes, diaporama, géotaggage par lot et unitaire, lieux favoris, audit GPS/EXIF, affichage haut/bas/masqué par album. Compatible tous thèmes.
 Plugin URI: https://piwigo.org/ext/extension_view.php?eid=1073
 Author: Bobcat-Fr
 Author URI: 
 Has Settings: true
 */
-// +---------------------------------------------------------------,--------+
+// +-----------------------------------------------------------------------+
 // | OSM Map Plus - Plugin for Piwigo                                      |                                                       |
 // +-----------------------------------------------------------------------+
-// | Conception, cahier des charges et tests : Bobcat-Fr,Debug:Charles-69  |
-// | Développement : Claude (Anthropic) — https://claude.ai                |
-// | Librairies    : Leaflet, MarkerCluster, MapLibre GL, OpenStreetMap    |
-// | Licence       : GPL 2                                                 |
+// | Conception, cahier des charges et tests : Bobcat-Fr                  |
+// | Développement : Claude (Anthropic) — https://claude.ai               |
+// | Librairies    : Leaflet, MarkerCluster, MapLibre GL, OpenStreetMap   |
+// | Licence       : GPL 2                                               |
 // +-----------------------------------------------------------------------+
 /*
  * This file is part of OSM Map Plus.
@@ -35,9 +35,14 @@ Has Settings: true
 defined('PHPWG_ROOT_PATH') or die('Hacking attempt!');
 // --- Définition du plugin ---
 define('OSM_MAP_PATH', PHPWG_PLUGINS_PATH . 'osm_map/');
-define('OSM_MAP_VERSION', '1.1.31');
+define('OSM_MAP_VERSION', '1.2.0');
 // Paramètre anti-cache des fichiers JS/CSS (change à chaque mise à jour des fichiers)
-define('OSM_MAP_ASSET_V', OSM_MAP_VERSION . '.' . (int)@filemtime(__FILE__));
+// Version des ressources (?v=…) : date de modification la plus récente de main.inc.php, des scripts et des feuilles de style,
+// pour que le navigateur recharge les fichiers JS/CSS modifiés (main.inc.php seul ne change pas toujours lors d'une mise à jour)
+$osmme_mt = (int)@filemtime(__FILE__);
+foreach ((array)@glob(dirname(__FILE__) . '/{js,css}/*.{js,css}', GLOB_BRACE) as $osmme_f) { $osmme_mt = max($osmme_mt, (int)@filemtime($osmme_f)); }
+define('OSM_MAP_ASSET_V', OSM_MAP_VERSION . '.' . $osmme_mt);
+unset($osmme_mt, $osmme_f);
 
 // --- Métadonnées du plugin (pour Piwigo) ---
 $plugin_info = array(
@@ -116,7 +121,7 @@ function osmme_carto_tile_url($url) {
 add_event_handler('get_admin_plugin_menu_links', 'osmme_admin_menu');
 function osmme_admin_menu($menu) {
     array_push($menu, array(
-        'NAME' => 'OSM Map Enhanced',
+        'NAME' => 'OSM Map Plus',
         'URL'  => get_root_url() . 'admin.php?page=plugin&amp;section=osm_map/admin.php',
     ));
     return $menu;
@@ -144,9 +149,7 @@ function osmme_loader_js() {
         . "function ld(s,n){var e=document.createElement('script');e.src=s;e.onload=n;e.onerror=n;document.head.appendChild(e);}"
         . "function st2(){if(nc&&window.L&&!window.L.markerClusterGroup){ld(MJS,cb);}else{cb();}}"
         . "function go(){if(window.L&&window.L.map){st2();}else{ld(LJS,st2);}}"
-        // Dès que le DOM est prêt (les scripts de la page, Leaflet d'un autre plugin compris, sont alors exécutés) :
-        // attendre l'événement « load » retardait la carte jusqu'à l'arrivée de toutes les vignettes de la page.
-        . "if(document.readyState!=='loading'){go();}else{document.addEventListener('DOMContentLoaded',go);}};";
+        . "if(document.readyState==='complete'){go();}else{window.addEventListener('load',go);}};";
 }
 
 function osmme_inject_assets() {
@@ -411,6 +414,12 @@ function osmme_inject_map_block() {
     $osmme_home = ($osmme_cat === 0 && empty($page['flat']) && in_array($section, array('categories', ''), true));
     $osmme_upper = !empty($page['category']['uppercats']) ? (string)$page['category']['uppercats'] : '';
     $osmme_pos = osmme_map_position($osmme_cat, $osmme_home, $osmme_upper);
+    if ($osmme_pos === 'none' && $osmme_cat > 0) {
+        // Album lié à un tracé GPX : sa carte s'affiche même si le réglage (général ou d'un album parent) la masque
+        include_once(dirname(__FILE__) . '/include/gpx.inc.php');
+        $osmme_gl = osmme_gpx_links();
+        if (isset($osmme_gl[$osmme_cat])) { $osmme_pos = 'bottom'; }
+    }
     if ($osmme_pos === 'none') return;
 
     $root   = get_root_url();
@@ -532,6 +541,51 @@ function osmme_inject_map_block() {
     $api_url     = $root . 'ws.php';
     $cat_id = !empty($page['category']['id']) ? (int)$page['category']['id'] : 0;
 
+    // Album lié à un tracé GPX (créé depuis la carte GPX) : la carte de l'album affiche ce tracé
+    $osmme_gpx_js = '';
+    if ($cat_id > 0) {
+        include_once(dirname(__FILE__) . '/include/gpx.inc.php');
+        $gl = osmme_gpx_links();
+        if (isset($gl[$cat_id])) {
+            $gall = osmme_gpx_list();
+            $gid  = $gl[$cat_id];
+            $gjs  = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE;
+            // Photos de la page de vignettes affichée (pour mettre en évidence leur zone sur la carte quand l'album a plusieurs pages)
+            $pp = array(); $pp_total = 0;
+            if (!empty($page['items']) && is_array($page['items'])) {
+                $pp_total = count($page['items']);
+                $per = !empty($page['nb_image_page']) ? (int)$page['nb_image_page'] : $pp_total;
+                $slice = array_map('intval', array_slice($page['items'], isset($page['start']) ? (int)$page['start'] : 0, $per));
+                if ($slice) {
+                    $qp = pwg_query('SELECT id, latitude, longitude FROM ' . IMAGES_TABLE . ' WHERE id IN (' . implode(',', $slice) . ')
+                        AND latitude IS NOT NULL AND longitude IS NOT NULL AND latitude <> 0 AND longitude <> 0');
+                    while ($rp = pwg_db_fetch_assoc($qp)) { $pp[] = array((int)$rp['id'], (float)$rp['latitude'], (float)$rp['longitude']); }
+                }
+            }
+            // Toutes les photos géolocalisées de l'album, dans l'ordre de l'album (navigation par « étapes » de la carte)
+            $ap = array();
+            if (!empty($page['items']) && is_array($page['items'])) {
+                $order = array_slice(array_map('intval', $page['items']), 0, 5000);
+                $coords = array();
+                foreach (array_chunk($order, 1000) as $ch) {
+                    $qa = pwg_query('SELECT id, latitude, longitude FROM ' . IMAGES_TABLE . ' WHERE id IN (' . implode(',', $ch) . ')
+                        AND latitude IS NOT NULL AND longitude IS NOT NULL AND latitude <> 0 AND longitude <> 0');
+                    while ($ra = pwg_db_fetch_assoc($qa)) { $coords[(int)$ra['id']] = array(round((float)$ra['latitude'], 6), round((float)$ra['longitude'], 6)); }
+                }
+                foreach ($order as $k => $oid) { if (isset($coords[$oid])) { $ap[] = array($oid, $coords[$oid][0], $coords[$oid][1], $k); } }
+            }
+            $osmme_manual = 0;
+            if ($osmme_cat > 0) { $qm = pwg_query('SELECT image_order FROM ' . CATEGORIES_TABLE . ' WHERE id = ' . (int)$osmme_cat); $rm = pwg_db_fetch_assoc($qm); $osmme_manual = ($rm && stripos((string)$rm['image_order'], 'rank') !== false) ? 1 : 0; }
+            $osmme_gpx_js = '<script>window.OSM_GPX_ALBUM_PHOTOS=' . json_encode($ap) . ';window.OSM_GPX_PAGE_PHOTOS=' . json_encode($pp) . ';window.OSM_GPX_PAGE_TOTAL=' . (int)$pp_total . ';window.OSM_GPX_PER_PAGE=' . (int)(!empty($page['nb_image_page']) ? $page['nb_image_page'] : 0) . ';window.OSM_GPX_PAGE_CAT=' . (int)$osmme_cat . ';window.OSM_GPX_MANUAL=' . (int)$osmme_manual . ';'
+                . ((function_exists('is_admin') && is_admin()) ? 'window.OSM_GPX_EDIT=' . json_encode(array('ws' => get_root_url() . 'ws.php?format=json', 'token' => get_pwg_token(), 'stages' => $root . 'plugins/osm_map/osmme-gpxstages.php', 'album' => $root . 'plugins/osm_map/osmme-gpxalbum.php', 'gid' => $gid), $gjs) . ';' : '')
+                . '</script>'
+                . '<script>window.OSM_GPX_LIST=' . json_encode(array(array('id' => $gid, 'title' => $gall[$gid]['title'], 'url' => $root . 'plugins/osm_map/osmme-gpxfile.php?id=' . $gid)), $gjs)
+                . ';window.OSM_GPX_AUTO=' . json_encode($gid) . ';</script>'
+                . '<script src="' . $root . 'plugins/osm_map/js/gpx-lib.js?v=' . OSM_MAP_ASSET_V . '"></script>'
+                . '<script src="' . $root . 'plugins/osm_map/js/gpx-overlay.js?v=' . OSM_MAP_ASSET_V . '"></script>';
+        }
+    }
+
     $html = '<div id="osm-map-container">'
 
         . '<div class="osm-header">'
@@ -580,6 +634,7 @@ function osmme_inject_map_block() {
         . 'window.OSM_API_URL="' . $api_url . '";'
         . '</script>'
         . '<script src="' . $js_url . '"></script>'
+        . $osmme_gpx_js
         . '<script>osmmeReady(function(){'
         . ($osmme_pos === 'top' ? osmme_move_to_top_js() : '')
         . 'OSMMap.init({mapHeight:' . $height . ',apiUrl:window.OSM_API_URL,initZoom:' . (int)$conf['osm_map_zoom'] . ',tile:"' . ($conf['osm_map_tile'] ?? 'carto_voyager') . '"});'
@@ -867,6 +922,11 @@ function osmme_add_menu_entry() {
     if (empty($user) || !isset($user['status'])) return;
     if ($user['status'] === 'guest') return;
     $url = get_root_url() . 'plugins/osm_map/osmmap_plus.php';
+    // Dans l'administration (menu « Configuration » à gauche), l'entrée mène aux réglages du plugin, pas à la carte
+    if (defined('IN_ADMIN')) {
+        if (!function_exists('is_admin') || !is_admin()) return;
+        $url = get_root_url() . 'admin.php?page=plugin-osm_map';
+    }
     $selected = isset($_GET['osm_worldmap']) ? 'true' : 'false';
     // Injecté via JS (menus très différents selon les thèmes : modus/default = « dd ul », Bootstrap = menu déroulant « Explorer »)
     $inner = '&#127760; OSM Map Plus';
@@ -885,6 +945,25 @@ document.addEventListener('DOMContentLoaded', function () {
   if (mn) {
     var li = mk('li', '', '<a href="' + href + '" data-osmme-menu="1">' + label + '</a>');
     mn.appendChild(li);
+    return;
+  }
+
+  // 1b) Thème Macadam : panneau latéral « Explorer » (ul.album-dropdown-list > li > div.tag-item-row > a)
+  var panels = document.querySelectorAll('.sidebar-dropdown-menu'), mac = null;
+  for (i = 0; i < panels.length && !mac; i++) {
+    var ttl = panels[i].querySelector('.dropdown-menu-title');
+    if (ttl && /d[e\u00e9]couvrir|explor|discover/i.test(ttl.textContent)) { mac = panels[i].querySelector('ul'); }
+  }
+  if (!mac) {   // sinon le panneau qui contient les liens de navigation habituels
+    for (i = 0; i < panels.length && !mac; i++) {
+      if (panels[i].querySelectorAll(keys).length >= 3) { mac = panels[i].querySelector('ul'); }
+    }
+  }
+  if (mac) {
+    var mli = mk('li', '', '<div class="tag-item-row"><a href="' + href + '" data-osmme-menu="1">' + label + '</a></div>');
+    var geo = mac.querySelector('a[href*="geoalbum"]'), gli = geo ? geo.closest('li') : null;
+    if (gli && gli.parentNode === mac) { mac.insertBefore(mli, gli.nextSibling); }   // juste après « Albums géo »
+    else { mac.appendChild(mli); }
     return;
   }
 

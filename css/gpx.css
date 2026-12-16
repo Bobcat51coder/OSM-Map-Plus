@@ -1,0 +1,41 @@
+/* OSM Map Plus — page Carte GPX */
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { font-family: sans-serif; background: #f5f5f5; display: flex; flex-direction: column; }
+#gpx-topbar { background: #fff; border-bottom: 1px solid #ddd; padding: 8px 14px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; z-index: 1000; font-size: 0.9rem; }
+#gpx-topbar select { padding: 5px 8px; border: 1px solid #ccc; border-radius: 4px; background: #fff; max-width: 260px; }
+.gpx-btn { padding: 6px 12px; background: #1a73e8; color: #fff; border-radius: 4px; text-decoration: none; font-size: 0.85rem; }
+.gpx-right { margin-left: auto; }
+.gpx-chk { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+#gpx-stats { color: #555; font-size: 0.85rem; }
+#gpx-dl { font-size: 0.85rem; color: #1a73e8; text-decoration: none; }
+#gpx-body { flex: 1; display: flex; min-height: 300px; position: relative; }
+#gpx-map { flex: 1; min-height: 300px; }
+#gpx-topbar button { padding: 5px 10px; border: 1px solid #ccc; border-radius: 4px; background: #fff; cursor: pointer; font-size: 0.85rem; }
+#gpx-topbar button.on { background: #e8f0fe; border-color: #1a73e8; }
+#gpx-panel { width: 0; overflow: hidden; background: #fff; border-left: 0 solid #ddd; transition: width .2s; display: flex; flex-direction: column; }
+#gpx-panel.open { width: 320px; border-left-width: 1px; }
+#gpx-panel-head { display: flex; justify-content: space-between; align-items: center; padding: 8px 10px; background: #f3f3f3; border-bottom: 1px solid #ddd; font-size: 0.85rem; min-width: 320px; }
+#gpx-panel-close { border: none; background: transparent; cursor: pointer; font-size: 1rem; }
+#gpx-panel-list { overflow-y: auto; flex: 1; min-width: 320px; }
+.gpx-pi { display: flex; gap: 8px; padding: 6px 8px; border-bottom: 1px solid #eee; cursor: pointer; align-items: center; }
+.gpx-pi:hover { background: #eef4ff; }
+.gpx-pi-th { width: 64px; height: 64px; flex: none; background: #e5e5e5; border-radius: 3px; overflow: hidden; display: flex; align-items: center; justify-content: center; color: #888; text-decoration: none; }
+.gpx-pi-th img { width: 100%; height: 100%; object-fit: cover; }
+.gpx-pi-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; color: inherit; text-decoration: none; font-size: 0.85rem; }
+.gpx-pi-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gpx-pi-sub { color: #666; font-size: 0.78rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#gpx-modal { position: fixed; inset: 0; z-index: 3000; display: flex; align-items: center; justify-content: center; }
+#gpx-modal-ov { position: absolute; inset: 0; background: rgba(0,0,0,.45); }
+#gpx-modal-dlg { position: relative; background: #fff; border-radius: 8px; padding: 18px 22px; width: min(440px, 92vw); box-shadow: 0 10px 40px rgba(0,0,0,.35); display: flex; flex-direction: column; gap: 8px; font-size: 0.9rem; }
+#gpx-modal-dlg h3 { margin: 0 0 4px; }
+#gpx-modal-dlg input[type=text], #gpx-modal-dlg select { padding: 7px 9px; border: 1px solid #ccc; border-radius: 4px; width: 100%; }
+#gpx-al-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
+#gpx-al-actions button { padding: 7px 14px; border: 1px solid #ccc; border-radius: 4px; background: #fff; cursor: pointer; }
+#gpx-al-actions button.primary { background: #1a73e8; border-color: #1a73e8; color: #fff; font-weight: 600; }
+#gpx-al-status.ok { color: #2e7d32; } #gpx-al-status.ko { color: #c62828; }
+#gpx-msg { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 1100; background: rgba(0,0,0,.78); color: #fff; padding: 7px 14px; border-radius: 8px; font-size: 0.9rem; display: none; max-width: 90vw; }
+#gpx-empty { padding: 40px 20px; text-align: center; color: #555; }
+@media (max-width: 700px) { #gpx-panel.open { position: absolute; right: 0; top: 0; bottom: 0; z-index: 1200; width: 78vw; } #gpx-panel-head, #gpx-panel-list { min-width: 0; } }
+@media (max-width: 600px) { .gpx-right { margin-left: 0; } #gpx-topbar select { max-width: 100%; } }
+#gpx-dist { width: 150px; vertical-align: middle; }

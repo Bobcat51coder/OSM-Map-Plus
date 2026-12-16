@@ -39,6 +39,9 @@ class osm_map_maintain extends PluginMaintain
         'osm_map_position'      => 'bottom',
         'osm_map_position_home' => '',
         'osm_map_carto_api_key' => '',
+        'osm_map_album_gpx'     => '{}',   // albums dont la carte affiche un tracé GPX
+        'osm_map_album_excl'    => '{}',   // photos retirées d'un album itinéraire (ne sont pas rajoutées par « Mettre à jour »)
+        'osm_map_gpx'           => '{}',   // liste des fichiers GPX (les fichiers sont dans _data/osm_map_gpx/)
     );
 
     function install($plugin_version, &$errors = array())
@@ -76,7 +79,8 @@ class osm_map_maintain extends PluginMaintain
     function uninstall()
     {
         // Supprime les réglages du plugin
-        conf_delete_param(array_keys($this->default_conf));
+        // (la liste des fichiers GPX est conservée avec les fichiers de _data/osm_map_gpx/ : retrouvée à la réinstallation)
+        conf_delete_param(array_values(array_diff(array_keys($this->default_conf), array('osm_map_gpx', 'osm_map_album_gpx', 'osm_map_album_excl'))));
         // Écarts validés : sauvegarde dans _data/osm_map_validated.json (relue à la réinstallation), puis suppression de la table
         include_once(dirname(__FILE__) . '/include/exif_gps.inc.php');
         osmme_ok_backup();

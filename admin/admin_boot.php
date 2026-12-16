@@ -56,3 +56,40 @@ function osmme_photo_add_tab($sheets, $id)
     }
     return $sheets;
 }
+
+// ── Gestion des albums : pastille « 🥾 GPX » sur les albums liés à un tracé GPX (comme « Geo Album » pour ses albums) ──
+add_event_handler('loc_begin_admin_page', 'osmme_admin_albums_gpx_badges');
+function osmme_admin_albums_gpx_badges() {
+    global $page, $template;
+    if (empty($page['page']) || $page['page'] !== 'albums') return;
+    if (!isset($template) || !is_object($template)) return;
+    include_once(dirname(__FILE__) . '/../include/gpx.inc.php');
+    $links = osmme_gpx_links();
+    if (!$links) return;
+    $list = osmme_gpx_list();
+    $map = array();
+    foreach ($links as $cat => $gid) { $map[(string)$cat] = isset($list[$gid]) ? $list[$gid]['title'] : 'GPX'; }
+    $flags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE;
+    $js = <<<'JSEOF'
+(function () {
+  var M = window.OSM_GPX_ALBUMS || {};
+  var st = document.createElement('style');
+  st.textContent = '.osmme-gpx-badge{display:inline-flex;align-items:center;align-self:center;margin-left:12px;padding:3px 10px;border-radius:12px;background:#e8f5e9;color:#2e7d32;font-size:12px;font-weight:600;white-space:nowrap;cursor:default}';
+  document.head.appendChild(st);
+  function mark() {
+    Object.keys(M).forEach(function (id) {
+      var li = document.getElementById('cat-' + id); if (!li) return;
+      var c = li.querySelector('.move-cat-title-container');
+      if (!c || !c.parentNode || c.parentNode.querySelector('.osmme-gpx-badge')) return;
+      var b = document.createElement('span');
+      b.className = 'osmme-gpx-badge'; b.textContent = '🥾 GPX';
+      b.title = 'La carte de cet album affiche le tracé : ' + M[id];
+      c.parentNode.insertBefore(b, c.nextSibling);
+    });
+  }
+  new MutationObserver(mark).observe(document.documentElement, { childList: true, subtree: true });
+  document.addEventListener('DOMContentLoaded', mark); mark();
+})();
+JSEOF;
+    $template->append('head_elements', '<script>window.OSM_GPX_ALBUMS=' . json_encode((object)$map, $flags) . ';' . $js . '</script>');
+}
